@@ -42,7 +42,7 @@ class CallPopupManager(
     private val main = Handler(Looper.getMainLooper())
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
-    private val bubbleSize = dp(34)
+    private val bubbleSize = dp(48)
 
     private var active = false
     private var cardOpen = false
@@ -167,7 +167,7 @@ class CallPopupManager(
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = dp(8).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT_BOLD
         }
         private val bars = floatArrayOf(0.30f, 0.62f, 0.42f, 0.72f, 0.34f)
@@ -175,7 +175,7 @@ class CallPopupManager(
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            val r = minOf(w, h) / 2f - dp(1)
+            val r = minOf(w, h) / 2f - dp(2)
             bgPaint.shader = LinearGradient(
                 0f, 0f, w, h,
                 Color.parseColor("#5865F2"), Color.parseColor("#A855F7"), Shader.TileMode.CLAMP
@@ -193,7 +193,7 @@ class CallPopupManager(
             }
 
             if (unread > 0) {
-                val br = dp(6).toFloat()
+                val br = dp(8).toFloat()
                 canvas.drawCircle(w - br, br, br, badgePaint)
                 canvas.drawText(
                     if (unread > 9) "9+" else unread.toString(),
