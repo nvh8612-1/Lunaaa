@@ -322,6 +322,8 @@ class RtcEngine(
 
         override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {
             val track = receiver?.track()
+            // Kết nối đo không được phát âm thanh của chính mình ra loa (sẽ gây tiếng vang)
+            if (id == METER_ID) track?.setEnabled(false)
             if (track is VideoTrack) listener.onRemoteVideo(id, track)
         }
 

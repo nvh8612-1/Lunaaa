@@ -35,10 +35,14 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     private var videoInited = false
     private var pendingRoomId: String? = null
     private var pendingPreset = "780p"
+    private var pendingJoin: Pair<String, String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#111214")))
+        intent?.getStringExtra("JOIN_ROOM")?.let { room ->
+            pendingJoin = Pair(room, intent.getStringExtra("JOIN_PRESET") ?: "780p")
+        }
 
         // Lớp dưới: video nhận được. Lớp trên: WebView trong suốt, giao diện nằm đè lên video.
         videoView = SurfaceViewRenderer(this).apply {
@@ -50,7 +54,15 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    // Sau khi giao diện tải xong, tự tham gia phòng nếu được mở từ popup khôi phục
+                    pendingJoin?.let { (room, preset) ->
+                        pendingJoin = null
+                        joinOrCreate(room, preset)
+                    }
+                }
+            }
             addJavascriptInterface(WebAppBridge(this@MainActivity), "AndroidBridge")
             loadUrl("file:///android_asset/ui/index.html")
         }
@@ -78,6 +90,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             }
             override fun onRemoteVideo(track: VideoTrack?) = attachRemoteVideo(track)
             override fun onCallEnded() {
+                RecoveryState.clear(this@MainActivity)
                 inCall = false
                 sharing = false
                 attachRemoteVideo(null)
@@ -224,9 +237,12 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         } else {
             startService(intent)
         }
+        requestBatteryExemption()
         if (!Settings.canDrawOverlays(this)) {
             toast("Cấp quyền hiển thị trên ứng dụng khác để thấy bong bóng chat khi thu nhỏ")
         }
+        RecoveryState.markInCall(this, roomId, preset)
+        com.lunaa.app.utils.ShizukuShell.connect(this)
         inCall = true
         runJs("showCallControls(${JSONObject.quote(roomId)});")
     }
@@ -237,6 +253,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                 action = LunaaCallService.ACTION_STOP_CALL
             })
         }
+        RecoveryState.clear(this)
         inCall = false
         sharing = false
         attachRemoteVideo(null)
@@ -333,9 +350,27 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         }.start()
     }
 
+    // Xin quyền không bị hệ thống dừng nền (không cần Shizuku). Người dùng chỉ cần bấm Cho phép một lần.
+    private fun requestBatteryExemption() {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        try {
+            startActivity(Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName")
+            ))
+        } catch (e: Exception) {
+            DiagLog.write("Battery", "Không mở được cài đặt tiết kiệm pin: ${e.message}")
+        }
+    }
+
     // Bong bóng chat chỉ hiện khi bạn thoát ra màn hình khác, trong app thì dùng khung chat
     override fun onStart() {
         super.onStart()
+        // Hiện lại giao diện: bật lại render và JS
+        webView.onResume()
+        webView.resumeTimers()
+        LunaaCallService.uiVisible = true
         if (inCall) startService(Intent(this, LunaaCallService::class.java).apply {
             action = LunaaCallService.ACTION_BUBBLE_HIDE
         })
@@ -343,6 +378,11 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
 
     override fun onStop() {
         super.onStop()
+        // Thoát app: tắt render và JS của giao diện chính để tiết kiệm CPU.
+        // Popup nổi dùng WebView riêng nên vẫn chạy.
+        webView.onPause()
+        webView.pauseTimers()
+        LunaaCallService.uiVisible = false
         if (inCall) startService(Intent(this, LunaaCallService::class.java).apply {
             action = LunaaCallService.ACTION_BUBBLE_SHOW
         })

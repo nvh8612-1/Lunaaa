@@ -13,6 +13,10 @@ class LunaaApp : Application() {
             val sw = StringWriter()
             error.printStackTrace(PrintWriter(sw))
             DiagLog.write("CRASH", "luồng ${thread.name}:\n$sw")
+            try {
+                RecoveryState.scheduleRejoin(this)
+            } catch (_: Throwable) {
+            }
             previous?.uncaughtException(thread, error)
         }
     }

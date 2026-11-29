@@ -89,7 +89,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 callPopup?.setVoice(obj.toString())
                 uiListener?.onAudioLevels(obj.toString())
             }
-            handler.postDelayed(this, 250)
+            // Khi app ở nền thì giảm tần suất cập nhật để tiết kiệm CPU
+            handler.postDelayed(this, if (uiVisible) 250L else 1000L)
         }
     }
     private val timerRunnable = object : Runnable {
@@ -500,6 +501,10 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     companion object {
         private const val TAG = "LunaaCallService"
         private const val MIC_TAG = "MicDebug"
+
+        // Giao diện chính đang hiển thị hay ở nền
+        @Volatile
+        var uiVisible = true
 
         @Volatile
         var uiListener: UiListener? = null
