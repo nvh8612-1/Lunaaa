@@ -7,6 +7,9 @@ import android.content.Intent
 import android.os.SystemClock
 
 object RecoveryState {
+    // Phòng mặc định cho nút Vào Nhanh. Đổi tên phòng ở đây và ở QUICK_ROOM trong app.js
+    const val QUICK_ROOM = "gaming-lunaaa-Roblox"
+
     private const val PREFS = "lunaa_state"
     private const val REQ_REJOIN = 77
     private const val REQ_WATCHDOG = 78

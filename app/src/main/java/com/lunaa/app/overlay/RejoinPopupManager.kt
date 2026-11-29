@@ -86,6 +86,7 @@ class RejoinPopupManager(private val context: Context) {
                     background = rounded("#DA373C")
                     setOnClickListener {
                         RecoveryState.clear(context)
+                        com.lunaa.app.utils.ShizukuShell.setWatch(context.applicationContext, false)
                         remove()
                     }
                 },
@@ -111,6 +112,27 @@ class RejoinPopupManager(private val context: Context) {
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) }
             )
             box.addView(row)
+
+            // Tham gia nhanh vào phòng mặc định
+            box.addView(
+                Button(context).apply {
+                    text = "Tham gia nhanh: ${RecoveryState.QUICK_ROOM}"
+                    setTextColor(Color.WHITE)
+                    background = rounded("#16A34A")
+                    setOnClickListener {
+                        context.startActivity(
+                            Intent(context, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                .putExtra("JOIN_ROOM", RecoveryState.QUICK_ROOM)
+                                .putExtra("JOIN_PRESET", preset)
+                        )
+                        remove()
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            )
 
             val params = WindowManager.LayoutParams(
                 dp(300), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),

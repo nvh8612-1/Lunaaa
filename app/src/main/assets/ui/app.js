@@ -8,6 +8,9 @@ const ICON = {
     speakerOff: '<svg class="ico"><use href="#i-speaker-off"/></svg>'
 };
 
+// Phòng mặc định cho nút Vào Nhanh (đồng bộ với RecoveryState.QUICK_ROOM trong Kotlin)
+const QUICK_ROOM = 'gaming-lunaaa-Roblox';
+let lastRoom = '';
 let currentPreset = '780p';
 let currentRoomId = '';
 let inCall = false;
@@ -76,6 +79,9 @@ document.addEventListener('DOMContentLoaded', () => {
     setSpeakerState(true);
     renderTiles();
     refreshViews();
+    // Ô nhập luôn điền sẵn phòng mặc định
+    $('roomInput').value = QUICK_ROOM;
+    $('quickRoomText').textContent = QUICK_ROOM;
     if (hasBridge('onUiReady')) window.AndroidBridge.onUiReady();
 });
 
@@ -104,6 +110,25 @@ function selectPreset(preset, el) {
 function testMic() {
     if (hasBridge('testMic')) window.AndroidBridge.testMic();
     else alert('Kiểm tra micro chỉ có trên app Android');
+}
+
+// Vào thẳng phòng mặc định
+function quickJoin() {
+    $('roomInput').value = QUICK_ROOM;
+    joinRoom();
+}
+
+// Kotlin gọi với mã phòng đã tham gia gần nhất
+function setLastRoom(room) {
+    lastRoom = room || '';
+    $('lastRoomText').textContent = lastRoom;
+    $('btnLastRoom').classList.toggle('hidden', !lastRoom);
+}
+
+function joinLastRoom() {
+    if (!lastRoom) return;
+    $('roomInput').value = lastRoom;
+    joinRoom();
 }
 
 function generateRoomId() {

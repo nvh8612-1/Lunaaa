@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.lunaa.app.overlay.CallPopupManager
+import com.lunaa.app.overlay.VideoPopupManager
 import com.lunaa.app.ScreenShareActivity
 import com.lunaa.app.overlay.FloatingPopupManager
 import com.lunaa.app.signaling.SupabaseSignaling
@@ -48,6 +49,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private var popupManager: FloatingPopupManager? = null
     private var callPopup: CallPopupManager? = null
+    private var videoPopup: VideoPopupManager? = null
     private var signaling: SupabaseSignaling? = null
     private var rtcEngine: RtcEngine? = null
     private var audioManager: AudioManager? = null
@@ -67,6 +69,28 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     // peerId -> tên hiển thị, và danh sách người đang chia sẻ màn hình
     private val peers = LinkedHashMap<String, String>()
+    private val lastSeen = HashMap<String, Long>()
+
+    // Báo còn sống mỗi 5 giây; ai im lặng quá 15 giây thì coi như đã mất (ví dụ app bị tắt đột ngột)
+    private val pingRunnable = object : Runnable {
+        override fun run() {
+            signaling?.send("presence", JSONObject().put("action", "ping").put("name", myName))
+            val now = SystemClock.elapsedRealtime()
+            val stale = peers.keys.filter { now - (lastSeen[it] ?: now) > STALE_MS }
+            stale.forEach { id ->
+                com.lunaa.app.DiagLog.write("Presence", "Mất liên lạc với $id, gỡ khỏi phòng")
+                peers.remove(id)
+                sharingPeers.remove(id)
+                lastSeen.remove(id)
+                rtcEngine?.removePeer(id)
+            }
+            if (stale.isNotEmpty()) {
+                emitParticipants()
+                if (sharingPeers.isEmpty()) pushRemoteVideo(null)
+            }
+            handler.postDelayed(this, PING_MS)
+        }
+    }
     private val sharingPeers = HashSet<String>()
 
     private val handler = Handler(Looper.getMainLooper())
@@ -114,12 +138,14 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         super.onCreate()
         isRunning = true
         popupManager = FloatingPopupManager(this)
+        videoPopup = VideoPopupManager(this)
         callPopup = CallPopupManager(
             this,
             onDecline = { endCallFromPopup() },
             onShare = { toggleShareFromPopup() },
             onSend = { text -> sendChat(text) },
-            onMic = { setMicState(!micOn) }
+            onMic = { setMicState(!micOn) },
+            onVideo = { videoPopup?.show() }
         )
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notification = createNotification("Lunaa Call", "Đang khởi tạo...")
@@ -177,6 +203,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         lastSoundAt = SystemClock.elapsedRealtime()
         silenceAlerted = false
         engine.ensureSelfMeter()
+        handler.removeCallbacks(pingRunnable)
+        handler.postDelayed(pingRunnable, PING_MS)
         handler.removeCallbacks(levelRunnable)
         handler.post(levelRunnable)
         eglContext = engine.eglContext()
@@ -185,6 +213,9 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private fun teardownCall() {
         handler.removeCallbacks(levelRunnable)
+        handler.removeCallbacks(pingRunnable)
+        lastSeen.clear()
+        videoPopup?.hide()
         callPopup?.reset()
         signaling?.disconnect()
         signaling = null
@@ -254,6 +285,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         val from = payload.optString("from")
         val me = signaling?.selfId ?: return
         if (from.isEmpty() || from == me) return
+        lastSeen[from] = SystemClock.elapsedRealtime()
         val to = payload.optString("to")
         if (to.isNotEmpty() && to != me) return
 
@@ -287,7 +319,16 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 emitParticipants()
                 connectTo(from)
             }
+            "ping" -> {
+                val known = peers.containsKey(from)
+                peers[from] = p.optString("name", "Thành viên")
+                if (!known) {
+                    emitParticipants()
+                    connectTo(from)
+                }
+            }
             "leave" -> {
+                lastSeen.remove(from)
                 peers.remove(from)
                 sharingPeers.remove(from)
                 rtcEngine?.removePeer(from)
@@ -554,6 +595,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         callPopup?.onScreenChanged()
+        videoPopup?.onScreenChanged()
     }
 
     // Ghi lại mức áp lực RAM của hệ thống để biết khi nào app bị thu hồi bộ nhớ
@@ -603,6 +645,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
         private const val NOTIFICATION_ID = 1001
         private const val SILENCE_MS = 60_000L
+        private const val PING_MS = 5_000L
+        private const val STALE_MS = 15_000L
 
         @Volatile
         var isRunning = false

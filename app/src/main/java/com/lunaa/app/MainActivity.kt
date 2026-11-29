@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                 runJs("setSilenceState($on);")
             override fun onCallEnded() {
                 RecoveryState.clear(this@MainActivity)
+                com.lunaa.app.utils.ShizukuShell.setWatch(this@MainActivity, false)
                 inCall = false
                 sharing = false
                 attachRemoteVideo(null)
@@ -252,7 +253,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         }
         currentRoom = roomId
         RecoveryState.markInCall(this, roomId, preset)
-        com.lunaa.app.utils.ShizukuShell.connect(this)
+        com.lunaa.app.utils.ShizukuShell.setWatch(this, true)
         inCall = true
         runJs("showCallControls(${JSONObject.quote(roomId)});")
     }
@@ -264,6 +265,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             })
         }
         RecoveryState.clear(this)
+        com.lunaa.app.utils.ShizukuShell.setWatch(this, false)
         currentRoom = ""
         inCall = false
         sharing = false
@@ -342,7 +344,9 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     }
 
     override fun onUiReady() {
-        // Giao diện đã sẵn sàng
+        // Gửi phòng đã tham gia gần nhất để giao diện hiện nút Tham gia phòng cũ
+        val last = RecoveryState.read(this).room
+        if (last.isNotEmpty()) runJs("setLastRoom(${JSONObject.quote(last)});")
     }
 
     override fun onConnectShizuku() {

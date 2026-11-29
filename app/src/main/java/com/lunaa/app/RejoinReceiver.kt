@@ -10,7 +10,10 @@ import com.lunaa.app.service.LunaaCallService
 class RejoinReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val st = RecoveryState.read(context)
-        if (!st.inCall) return
+        if (!st.inCall) {
+            com.lunaa.app.utils.ShizukuShell.setWatch(context.applicationContext, false)
+            return
+        }
         // Dịch vụ cuộc gọi vẫn đang chạy thì không cần khôi phục
         if (LunaaCallService.isRunning) return
         DiagLog.write("Rejoin", "Hiện popup khôi phục phòng ${st.room}")

@@ -2,20 +2,25 @@ package com.lunaa.app.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.TextView
 import com.lunaa.app.DiagLog
 import org.json.JSONObject
 import org.webrtc.EglBase
@@ -30,13 +35,14 @@ class CallPopupManager(
     private val onDecline: () -> Unit,
     private val onShare: () -> Unit,
     private val onSend: (String) -> Unit,
-    private val onMic: () -> Unit
+    private val onMic: () -> Unit,
+    private val onVideo: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
-    private val bubbleSize = dp(56)
+    private val bubbleSize = dp(34)
 
     private var active = false
     private var cardOpen = false
@@ -50,12 +56,10 @@ class CallPopupManager(
     private var lastParticipants = "[]"
     private val chatLog = ArrayList<String>()
 
-    // WebView của popup, giữ lại giữa các lần mở để không mất trạng thái
     private var webView: WebView? = null
     private var pageReady = false
 
-    // Bong bóng
-    private var bubble: TextView? = null
+    private var bubble: BubbleView? = null
     private val bubbleParams = WindowManager.LayoutParams(
         bubbleSize, bubbleSize, overlayType(),
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -66,7 +70,6 @@ class CallPopupManager(
         y = 200
     }
 
-    // Màn hình người khác chia sẻ, hiển thị phía trên khung popup
     private var remoteTrack: VideoTrack? = null
     private var eglCtx: EglBase.Context? = null
     private var videoView: SurfaceViewRenderer? = null
@@ -89,6 +92,9 @@ class CallPopupManager(
         }
     }
 
+    private fun screenWpx(): Int = context.resources.displayMetrics.widthPixels
+    private fun screenHpx(): Int = context.resources.displayMetrics.heightPixels
+
     // ---- Vòng đời ----
 
     fun show(roomId: String) {
@@ -102,7 +108,6 @@ class CallPopupManager(
         addBubble()
     }
 
-    // App mở lại: ẩn bong bóng và popup
     fun hide() {
         active = false
         closeCard()
@@ -147,57 +152,103 @@ class CallPopupManager(
         }
     }
 
-    // ---- Bong bóng ----
+    // ---- Bong bóng logo ----
 
-    private fun makeBubble(): TextView {
-        val tv = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#5865F2"))
+    // Logo: vòng tròn chuyển màu với các thanh sóng âm, số tin chưa đọc ở góc
+    private inner class BubbleView(ctx: Context) : View(ctx) {
+        var unread = 0
+            set(value) {
+                field = value
+                invalidate()
+            }
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DA373C") }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = dp(8).toFloat()
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        private val bars = floatArrayOf(0.30f, 0.62f, 0.42f, 0.72f, 0.34f)
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val r = minOf(w, h) / 2f - dp(1)
+            bgPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                Color.parseColor("#5865F2"), Color.parseColor("#A855F7"), Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(w / 2f, h / 2f, r, bgPaint)
+
+            val barW = r * 0.2f
+            val gap = r * 0.12f
+            val total = bars.size * barW + (bars.size - 1) * gap
+            var x = w / 2f - total / 2f
+            for (b in bars) {
+                val half = r * b
+                canvas.drawRoundRect(RectF(x, h / 2f - half, x + barW, h / 2f + half), barW / 2f, barW / 2f, barPaint)
+                x += barW + gap
+            }
+
+            if (unread > 0) {
+                val br = dp(6).toFloat()
+                canvas.drawCircle(w - br, br, br, badgePaint)
+                canvas.drawText(
+                    if (unread > 9) "9+" else unread.toString(),
+                    w - br, br + textPaint.textSize / 3f, textPaint
+                )
             }
         }
+    }
+
+    private fun makeBubble(): BubbleView {
+        val v = BubbleView(context)
         var sx = 0
         var sy = 0
         var tx = 0f
         var ty = 0f
-        tv.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    sx = bubbleParams.x
-                    sy = bubbleParams.y
-                    tx = e.rawX
-                    ty = e.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    bubbleParams.x = sx + (e.rawX - tx).toInt()
-                    bubbleParams.y = sy + (e.rawY - ty).toInt()
-                    try {
-                        wm.updateViewLayout(tv, bubbleParams)
-                    } catch (_: Exception) {
+        v.setOnTouchListener { _, e ->
+            try {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = bubbleParams.x
+                        sy = bubbleParams.y
+                        tx = e.rawX
+                        ty = e.rawY
+                        true
                     }
-                    true
+                    MotionEvent.ACTION_MOVE -> {
+                        val maxX = maxOf(0, screenWpx() - bubbleSize)
+                        val maxY = maxOf(0, screenHpx() - bubbleSize)
+                        bubbleParams.x = (sx + (e.rawX - tx).toInt()).coerceIn(0, maxX)
+                        bubbleParams.y = (sy + (e.rawY - ty).toInt()).coerceIn(0, maxY)
+                        wm.updateViewLayout(v, bubbleParams)
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (abs(e.rawX - tx) < 10 && abs(e.rawY - ty) < 10) openCard() else snapToEdge()
+                        true
+                    }
+                    else -> false
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (abs(e.rawX - tx) < 10 && abs(e.rawY - ty) < 10) openCard() else snapToEdge()
-                    true
-                }
-                else -> false
+            } catch (t: Throwable) {
+                DiagLog.write("Popup", "Kéo bong bóng lỗi: ${t.javaClass.simpleName} ${t.message}")
+                true
             }
         }
-        return tv
+        return v
     }
 
     // Bám vào mép trái hoặc phải gần nhất
     private fun snapToEdge() {
-        val dm = context.resources.displayMetrics
-        val screenW = dm.widthPixels
-        val screenH = dm.heightPixels
+        val screenW = screenWpx()
+        val screenH = screenHpx()
         bubbleParams.x = if (bubbleParams.x + bubbleSize / 2 < screenW / 2) dp(6) else screenW - bubbleSize - dp(6)
-        bubbleParams.y = bubbleParams.y.coerceIn(dp(40), screenH - bubbleSize - dp(40))
+        val minY = dp(40)
+        val maxY = maxOf(minY, screenH - bubbleSize - dp(40))
+        bubbleParams.y = bubbleParams.y.coerceIn(minY, maxY)
         bubble?.let {
             try {
                 wm.updateViewLayout(it, bubbleParams)
@@ -228,19 +279,14 @@ class CallPopupManager(
     }
 
     private fun refreshBubble() {
-        bubble?.text = if (unread > 0) unread.toString() else "Chat"
+        bubble?.unread = unread
     }
 
     // ---- Popup nhỏ ----
 
-    private fun screenWpx(): Int = context.resources.displayMetrics.widthPixels
-    private fun screenHpx(): Int = context.resources.displayMetrics.heightPixels
-
-    // Khung hình người khác chia sẻ: 16:9, không chiếm quá 35% chiều cao màn hình
     private fun videoWidthPx(): Int = minOf(dp(330), screenWpx() - dp(16))
     private fun videoHeightPx(): Int = minOf(videoWidthPx() * 9 / 16, screenHpx() * 35 / 100)
 
-    // Tính lại mỗi lần cần, để đúng với hướng màn hình hiện tại
     private fun cardParams(h: Int): WindowManager.LayoutParams {
         val w = minOf(dp(330), screenWpx() - dp(16))
         val hPx = minOf(dp(h), screenHpx() - dp(24))
@@ -419,7 +465,7 @@ class CallPopupManager(
         @JavascriptInterface
         fun setPopupHeight(h: Int) {
             post {
-                lastHeightDp = h.coerceIn(200, (context.resources.displayMetrics.heightPixels / density).toInt() - 100)
+                lastHeightDp = h.coerceIn(200, (screenHpx() / density).toInt() - 100)
                 updateCard()
             }
         }
@@ -442,6 +488,14 @@ class CallPopupManager(
         @JavascriptInterface
         fun toggleShare() {
             post { onShare() }
+        }
+
+        @JavascriptInterface
+        fun openVideo() {
+            post {
+                closeCard()
+                onVideo()
+            }
         }
 
         @JavascriptInterface
