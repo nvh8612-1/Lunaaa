@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -41,6 +42,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         fun onRemoteVideo(track: VideoTrack?)
         fun onAudioLevels(json: String)
         fun onCallEnded()
+        fun onSilence(on: Boolean)
     }
 
     private var popupManager: FloatingPopupManager? = null
@@ -57,6 +59,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private var localSharing = false
     private var micLogTick = 0
     private var meterWait = 0
+    private var lastSoundAt = 0L
+    private var silenceAlerted = false
     private var meterRetries = 0
 
     // peerId -> tên hiển thị, và danh sách người đang chia sẻ màn hình
@@ -87,6 +91,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                     com.lunaa.app.DiagLog.write(MIC_TAG, "self=${levels["self"]} peers=${levels.size - 1} micPerm=$perm samples=${rtcEngine?.sampleCount}")
                 }
                 callPopup?.setVoice(obj.toString())
+                checkSilence(levels.values.maxOrNull() ?: 0.0)
                 uiListener?.onAudioLevels(obj.toString())
             }
             // Khi app ở nền thì giảm tần suất cập nhật để tiết kiệm CPU
@@ -161,6 +166,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         rtcEngine = engine
         meterWait = 0
         meterRetries = 0
+        lastSoundAt = SystemClock.elapsedRealtime()
+        silenceAlerted = false
         engine.ensureSelfMeter()
         handler.removeCallbacks(levelRunnable)
         handler.post(levelRunnable)
@@ -387,6 +394,41 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         uiListener?.onChat(JSONObject().put("name", name).put("text", text).put("self", self).toString())
     }
 
+    // Không có ai nói quá SILENCE_MS thì báo một lần; có tiếng lại thì tắt cảnh báo
+    private fun checkSilence(loudest: Double) {
+        val now = SystemClock.elapsedRealtime()
+        if (loudest > 0.02) {
+            lastSoundAt = now
+            if (silenceAlerted) {
+                silenceAlerted = false
+                getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID + 2)
+                uiListener?.onSilence(false)
+            }
+        } else if (!silenceAlerted && lastSoundAt != 0L && now - lastSoundAt >= SILENCE_MS) {
+            silenceAlerted = true
+            notifySilence()
+            uiListener?.onSilence(true)
+        }
+    }
+
+    private fun notifySilence() {
+        val mgr = getSystemService(NotificationManager::class.java) ?: return
+        val channelId = "lunaa_silence"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            mgr.createNotificationChannel(
+                NotificationChannel(channelId, "Lunaa cảnh báo im lặng", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val n = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Không có tiếng")
+            .setContentText("Không ai nói trong 1 phút ở phòng $currentRoomId")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        mgr.notify(NOTIFICATION_ID + 2, n)
+    }
+
     // ---- Nút trên popup nổi ----
 
     private fun endCallFromPopup() {
@@ -524,6 +566,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         const val ACTION_BUBBLE_HIDE = "ACTION_BUBBLE_HIDE"
 
         private const val NOTIFICATION_ID = 1001
+        private const val SILENCE_MS = 60_000L
         private const val SUPABASE_URL = "https://aakjtgtfrlsqhghjvdmt.supabase.co"
         private const val SUPABASE_KEY = "sb_publishable_bfpDknie-GSHmTEIGT2LoA_AuoCu2oJ"
     }

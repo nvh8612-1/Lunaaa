@@ -230,3 +230,14 @@ html, body { background: transparent; }
 .tile.speaking { border-color: var(--green); }
 
 .mic-status { margin-top: 6px; color: var(--muted); font-size: 12px; text-align: center; padding: 0 16px; }
+
+/* Nút phóng to màn hình chia sẻ */
+.expand-btn {
+  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 18px;
+  background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center;
+  z-index: 2;
+}
+.expand-btn .ico { width: 18px; height: 18px; }
+.tiles.screen-full > .tile:not(.screen) { display: none; }
+.tiles.screen-full { grid-template-columns: 1fr; }
+.tiles.screen-full .tile.screen { grid-row: 1 / -1; grid-column: 1 / -1; }

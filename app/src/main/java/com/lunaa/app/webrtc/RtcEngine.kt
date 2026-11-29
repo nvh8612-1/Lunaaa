@@ -303,7 +303,7 @@ class RtcEngine(
     private fun observerFor(id: String, onMeterCandidate: ((IceCandidate) -> Unit)? = null): PeerConnection.Observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-            if (id == METER_ID) DiagLog.write("WebRtcIce", "kết nối đo: $state")
+            DiagLog.write("WebRtcIce", "${if (id == METER_ID) "kết nối đo" else "peer $id"}: $state")
         }
         override fun onIceConnectionReceivingChange(p0: Boolean) {}
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
@@ -324,11 +324,15 @@ class RtcEngine(
             val track = receiver?.track()
             // Kết nối đo không được phát âm thanh của chính mình ra loa (sẽ gây tiếng vang)
             if (id == METER_ID) track?.setEnabled(false)
+            else DiagLog.write("WebRtcTrack", "nhận track ${track?.kind()} từ peer $id")
             if (track is VideoTrack) listener.onRemoteVideo(id, track)
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
-            if (id != METER_ID) newState?.let { listener.onPeerStateChanged(id, it) }
+            if (id != METER_ID) newState?.let {
+                DiagLog.write("WebRtcConn", "peer $id: $it")
+                listener.onPeerStateChanged(id, it)
+            }
         }
     }
 

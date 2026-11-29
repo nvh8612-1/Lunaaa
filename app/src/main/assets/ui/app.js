@@ -25,11 +25,21 @@ const SPEAK_THRESHOLD = 0.02;
 let micSince = 0;
 let micSignal = false;
 let lastSelf = 0;
+let silenceOn = false;
+
+// Kotlin gọi khi lâu không có ai nói
+function setSilenceState(on) {
+    silenceOn = on;
+}
 
 // Báo trạng thái mic ngay trên màn hình để biết mic có nhận tiếng hay không
 function updateMicStatus(v) {
     const el = $('micStatus');
     if (!el) return;
+    if (silenceOn && micOn) {
+        el.textContent = 'Không có tiếng trong 1 phút';
+        return;
+    }
     if (v > 0.001) micSignal = true;
     if (!micOn) {
         el.textContent = 'Mic đang tắt';
@@ -208,7 +218,16 @@ function renderTiles() {
         const pill = document.createElement('div');
         pill.className = 'name-pill';
         pill.textContent = `${sharer.name} đang chia sẻ màn hình`;
-        t.append(slot, pill);
+        const expand = document.createElement('button');
+        expand.className = 'expand-btn';
+        expand.type = 'button';
+        expand.setAttribute('aria-label', 'Phóng to màn hình chia sẻ');
+        expand.innerHTML = '<svg class="ico"><use href="#i-expand"/></svg>';
+        expand.addEventListener('click', e => {
+            e.stopPropagation();
+            toggleScreenFull();
+        });
+        t.append(slot, pill, expand);
         wrap.prepend(t);
     }
 
@@ -228,7 +247,14 @@ function renderTiles() {
     });
 
     wrap.classList.toggle('has-screen', !!sharer);
+    if (!sharer) wrap.classList.remove('screen-full');
     wrap.classList.toggle('two', !sharer && peerList.length >= 1);
+    requestAnimationFrame(reportVideoRect);
+}
+
+// Phóng to: ô màn hình chia sẻ chiếm toàn bộ khu vực, các ô khác ẩn tạm
+function toggleScreenFull() {
+    $('tiles').classList.toggle('screen-full');
     requestAnimationFrame(reportVideoRect);
 }
 

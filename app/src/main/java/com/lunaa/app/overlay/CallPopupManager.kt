@@ -68,11 +68,12 @@ class CallPopupManager(
     }
 
     private fun openParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
-        0,
+        dp(330), dp(470), overlayType(),
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT
     ).apply {
-        gravity = Gravity.TOP or Gravity.START
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        y = dp(60)
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
 

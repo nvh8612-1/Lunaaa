@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                 runJs("setScreenState($on);")
             }
             override fun onRemoteVideo(track: VideoTrack?) = attachRemoteVideo(track)
+            override fun onSilence(on: Boolean) =
+                runJs("setSilenceState($on);")
             override fun onCallEnded() {
                 RecoveryState.clear(this@MainActivity)
                 inCall = false
@@ -337,7 +339,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     override fun onConnectShizuku() {
         // Chờ kết nối vì Shizuku có thể cần vài giây sau khi cấp quyền; không chạy trên luồng chính
         Thread {
-            val ready = ShizukuHelper.awaitBinder(3000)
+            ShizukuHelper.diagnose(this@MainActivity)
+            val ready = ShizukuHelper.awaitBinder(5000)
             com.lunaa.app.DiagLog.write("Shizuku", "binder=$ready perm=${ShizukuHelper.hasPermission()}")
             when {
                 !ready -> toast("Shizuku đang dừng. Cấp quyền không đủ: mở Shizuku và khởi động dịch vụ (Start) trước")

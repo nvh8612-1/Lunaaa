@@ -79,6 +79,38 @@ object ShizukuHelper {
         }
     }
 
+    // Ghi trạng thái chi tiết ra log để biết chặn ở đâu:
+    // manager (app Shizuku) có nhìn thấy không, provider có tồn tại không, binder có tới không
+    fun diagnose(context: android.content.Context) {
+        val pm = context.packageManager
+        val manager = try {
+            pm.getPackageInfo("moe.shizuku.privileged.api", 0)
+            true
+        } catch (e: Throwable) {
+            false
+        }
+        val provider = try {
+            pm.resolveContentProvider("${context.packageName}.shizuku", 0) != null
+        } catch (e: Throwable) {
+            false
+        }
+        val ping = try {
+            Shizuku.pingBinder().toString()
+        } catch (e: Throwable) {
+            "lỗi ${e.javaClass.simpleName}"
+        }
+        val version = try {
+            Shizuku.getVersion().toString()
+        } catch (e: Throwable) {
+            "lỗi ${e.javaClass.simpleName}"
+        }
+        Log.d(TAG, "manager=$manager provider=$provider listener=$binderReady ping=$ping version=$version")
+        com.lunaa.app.DiagLog.write(
+            TAG,
+            "manager=$manager provider=$provider listener=$binderReady ping=$ping version=$version perm=${hasPermission()}"
+        )
+    }
+
     // Shizuku không cho app gọi newProcess trực tiếp. Muốn cấp quyền overlay tự động cần UserService.
     fun grantOverlayPermission(packageName: String) {
         Log.w(TAG, "grantOverlayPermission chưa làm cho $packageName, dùng màn hình cài đặt")
