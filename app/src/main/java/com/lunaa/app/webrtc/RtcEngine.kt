@@ -196,8 +196,8 @@ class RtcEngine(
         val config = PeerConnection.RTCConfiguration(emptyList()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
-        val a = factory.createPeerConnection(config, observerFor(METER_ID))
-        val b = factory.createPeerConnection(config, observerFor(METER_ID))
+        val a = factory.createPeerConnection(config, observerFor(METER_ID) { c -> selfPeerB?.addIceCandidate(c) })
+        val b = factory.createPeerConnection(config, observerFor(METER_ID) { c -> selfPc?.addIceCandidate(c) })
         if (a == null || b == null) {
             DiagLog.write("WebRtcSdp", "không tạo được kết nối đo (a=${a != null}, b=${b != null})")
             return
@@ -214,7 +214,9 @@ class RtcEngine(
                     b.createAnswer(SdpAdapter(onCreated = { answer ->
                         b.setLocalDescription(SdpAdapter(onSet = {
                             DiagLog.write("WebRtcSdp", "answer đặt xong, trạng thái a=${a.signalingState()}")
-                            a.setRemoteDescription(SdpAdapter(), answer)
+                            a.setRemoteDescription(SdpAdapter(onSet = {
+                                DiagLog.write("WebRtcSdp", "a đã áp dụng answer, trạng thái=${a.signalingState()}")
+                            }), answer)
                         }), answer)
                     }), offerConstraints())
                 }), offer)
@@ -298,14 +300,18 @@ class RtcEngine(
         }
     }
 
-    private fun observerFor(id: String): PeerConnection.Observer = object : PeerConnection.Observer {
+    private fun observerFor(id: String, onMeterCandidate: ((IceCandidate) -> Unit)? = null): PeerConnection.Observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            if (id == METER_ID) DiagLog.write("WebRtcIce", "kết nối đo: $state")
+        }
         override fun onIceConnectionReceivingChange(p0: Boolean) {}
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
 
         override fun onIceCandidate(candidate: IceCandidate?) {
-            if (id != METER_ID) candidate?.let { listener.onIceCandidateGenerated(id, it) }
+            candidate?.let {
+                if (id == METER_ID) onMeterCandidate?.invoke(it) else listener.onIceCandidateGenerated(id, it)
+            }
         }
 
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
