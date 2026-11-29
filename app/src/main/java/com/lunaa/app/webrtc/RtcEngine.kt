@@ -77,10 +77,10 @@ class RtcEngine(
         adm = JavaAudioDeviceModule.builder(context)
             .setUseHardwareAcousticEchoCanceler(false)
             .setUseHardwareNoiseSuppressor(false)
-            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setAudioSource(MediaRecorder.AudioSource.MIC)
             .setSamplesReadyCallback(JavaAudioDeviceModule.SamplesReadyCallback { samples -> onSamples(samples) })
             .createAudioDeviceModule()
-        DiagLog.write("WebRtcAudio", "ADM tạo xong, AEC/NS phần cứng đã tắt")
+        DiagLog.write("WebRtcAudio", "ADM tạo xong, nguồn=MIC, AEC/NS phần cứng đã tắt")
         factory = PeerConnectionFactory.builder()
             .setAudioDeviceModule(adm)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
@@ -207,10 +207,13 @@ class RtcEngine(
 
         // Đàm phán đủ offer/answer giữa a và b (không qua mạng). WebRTC chỉ mở mic khi đã đàm phán xong.
         a.createOffer(SdpAdapter(onCreated = { offer ->
+            DiagLog.write("WebRtcSdp", "offer tạo xong")
             a.setLocalDescription(SdpAdapter(onSet = {
                 b.setRemoteDescription(SdpAdapter(onSet = {
+                    DiagLog.write("WebRtcSdp", "b nhận offer xong")
                     b.createAnswer(SdpAdapter(onCreated = { answer ->
                         b.setLocalDescription(SdpAdapter(onSet = {
+                            DiagLog.write("WebRtcSdp", "answer đặt xong, trạng thái a=${a.signalingState()}")
                             a.setRemoteDescription(SdpAdapter(), answer)
                         }), answer)
                     }), offerConstraints())
