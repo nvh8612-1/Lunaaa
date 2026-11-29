@@ -164,6 +164,12 @@ function toggleMic(e) {
     setMic(!micOn);
 }
 
+// Kotlin gọi khi mic đổi từ popup
+function setMicState(on) {
+    micOn = on;
+    renderMic();
+}
+
 function setMicFromSwitch(el) {
     setMic(!el.checked);
 }

@@ -14,6 +14,9 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
+import org.webrtc.EglBase
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
 import com.lunaa.app.DiagLog
 
 // Popup nổi: hiển thị assets/popup/index.html trong cửa sổ overlay.
@@ -22,7 +25,8 @@ class CallPopupManager(
     private val context: Context,
     private val onDecline: () -> Unit,
     private val onShare: () -> Unit,
-    private val onSend: (String) -> Unit
+    private val onSend: (String) -> Unit,
+    private val onMic: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -46,6 +50,14 @@ class CallPopupManager(
     private var open = false
     private var side = "right"
 
+    // Màn hình người khác đang chia sẻ, hiển thị phía trên khung popup
+    private var remoteTrack: VideoTrack? = null
+    private var eglCtx: EglBase.Context? = null
+    private var videoView: SurfaceViewRenderer? = null
+    private var videoSink: VideoTrack? = null
+    private var lastHeightDp = 470
+    private var lastMic = true
+
     // Trạng thái để phát lại khi WebView được tạo lại
     private var lastRoom = ""
     private var lastSharing = false
@@ -67,14 +79,14 @@ class CallPopupManager(
         gravity = (if (side == "left") Gravity.START else Gravity.END) or Gravity.TOP
     }
 
-    private fun openParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        dp(330), dp(470), overlayType(),
+    private fun openParams(hDp: Int = 470): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        dp(330), dp(hDp), overlayType(),
         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        y = dp(60)
-        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        y = if (videoView != null) dp(216) else dp(60)
+        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
     }
 
     // Hiện bong bóng. Gọi lại khi đang hiện thì chỉ cập nhật tên phòng.
@@ -122,6 +134,7 @@ class CallPopupManager(
     }
 
     fun hide() {
+        detachVideo()
         if (!attached) return
         try {
             webView?.let { wm.removeView(it) }
@@ -142,6 +155,75 @@ class CallPopupManager(
         lastSharing = false
         lastParticipants = "[]"
         chatLog.clear()
+    }
+
+    fun setMic(on: Boolean) {
+        lastMic = on
+        exec("setMicState($on);")
+    }
+
+    fun setRemoteVideo(track: VideoTrack?, egl: EglBase.Context?) {
+        main.post {
+            try {
+                remoteTrack = track
+                eglCtx = egl
+                if (open) attachVideo()
+                updateCard()
+            } catch (e: Throwable) {
+                DiagLog.write("Popup", "Video lỗi: ${e.javaClass.simpleName} ${e.message}")
+            }
+        }
+    }
+
+    private fun attachVideo() {
+        detachVideo()
+        val track = remoteTrack ?: return
+        val egl = eglCtx ?: return
+        if (!Settings.canDrawOverlays(context)) return
+        val v = SurfaceViewRenderer(context)
+        v.init(egl, null)
+        v.setEnableHardwareScaler(true)
+        v.setMirror(false)
+        track.addSink(v)
+        wm.addView(
+            v,
+            WindowManager.LayoutParams(
+                dp(330), dp(186), overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = dp(20)
+            }
+        )
+        videoView = v
+        videoSink = track
+    }
+
+    private fun detachVideo() {
+        val v = videoView ?: return
+        videoView = null
+        try {
+            videoSink?.removeSink(v)
+        } catch (_: Exception) {
+        }
+        videoSink = null
+        try {
+            wm.removeView(v)
+        } catch (_: Exception) {
+        }
+        v.release()
+    }
+
+    // Đẩy khung popup xuống khi có video phía trên
+    private fun updateCard() {
+        if (!open) return
+        val view = webView ?: return
+        try {
+            wm.updateViewLayout(view, openParams(lastHeightDp))
+        } catch (e: Exception) {
+            DiagLog.write("Popup", "Cập nhật vị trí lỗi: ${e.message}")
+        }
     }
 
     fun setSharing(on: Boolean) {
@@ -174,6 +256,7 @@ class CallPopupManager(
     private fun replay() {
         exec("setRoom(${JSONObject.quote(lastRoom)});")
         exec("setSharing($lastSharing);")
+        exec("setMicState($lastMic);")
         exec("setParticipants(${JSONObject.quote(lastParticipants)});")
         chatLog.forEach { exec("addChatMessage(${JSONObject.quote(it)});") }
     }
@@ -181,8 +264,9 @@ class CallPopupManager(
     private fun applyOpen(on: Boolean) {
         val view = webView ?: return
         open = on
+        if (on) attachVideo() else detachVideo()
         try {
-            wm.updateViewLayout(view, if (on) openParams() else bubbleParams())
+            wm.updateViewLayout(view, if (on) openParams(lastHeightDp) else bubbleParams())
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -204,6 +288,27 @@ class CallPopupManager(
         }
 
         @JavascriptInterface
+        fun setPopupHeight(h: Int) {
+            post {
+                if (!open) return@post
+                val view = webView ?: return@post
+                val maxDp = context.resources.displayMetrics.heightPixels / density
+                val target = h.coerceIn(200, (maxDp - 100).toInt().coerceAtLeast(200))
+                lastHeightDp = target
+                try {
+                    wm.updateViewLayout(view, openParams(target))
+                } catch (e: Exception) {
+                    DiagLog.write("Popup", "Đổi chiều cao lỗi: ${e.message}")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun toggleMic() {
+            post { onMic() }
+        }
+
+        @JavascriptInterface
         fun decline() {
             post { onDecline() }
         }
@@ -215,7 +320,13 @@ class CallPopupManager(
 
         @JavascriptInterface
         fun sendChat(text: String) {
+            DiagLog.write("Chat", "gửi (${text.length} ký tự): ${text.take(30)}")
             post { onSend(text) }
+        }
+
+        @JavascriptInterface
+        fun log(msg: String) {
+            DiagLog.write("PopupJS", msg)
         }
     }
 }

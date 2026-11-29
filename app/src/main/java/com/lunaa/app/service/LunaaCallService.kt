@@ -43,6 +43,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         fun onAudioLevels(json: String)
         fun onCallEnded()
         fun onSilence(on: Boolean)
+        fun onMicState(on: Boolean)
     }
 
     private var popupManager: FloatingPopupManager? = null
@@ -60,6 +61,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private var micLogTick = 0
     private var meterWait = 0
     private var lastSoundAt = 0L
+    private var micOn = true
     private var silenceAlerted = false
     private var meterRetries = 0
 
@@ -110,12 +112,14 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         popupManager = FloatingPopupManager(this)
         callPopup = CallPopupManager(
             this,
             onDecline = { endCallFromPopup() },
             onShare = { toggleShareFromPopup() },
-            onSend = { text -> sendChat(text) }
+            onSend = { text -> sendChat(text) },
+            onMic = { setMicState(!micOn) }
         )
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notification = createNotification("Lunaa Call", "Đang khởi tạo...")
@@ -129,7 +133,11 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val i: Intent = intent ?: return START_STICKY
+        // Dịch vụ được hệ thống khởi động lại sau khi bị dừng: không có cuộc gọi để tiếp tục, tắt luôn
+        val i: Intent = intent ?: run {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         i.getStringExtra("ROOM_ID")?.let { currentRoomId = it }
         i.getStringExtra("PRESET")?.let { currentPreset = it }
 
@@ -143,7 +151,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 uiListener?.onCallEnded()
                 stopSelf()
             }
-            ACTION_SET_MIC -> rtcEngine?.setMicEnabled(i.getBooleanExtra("MIC_ON", true))
+            ACTION_SET_MIC -> setMicState(i.getBooleanExtra("MIC_ON", true))
             ACTION_SET_SPEAKER -> setSpeaker(i.getBooleanExtra("SPEAKER_ON", true))
             ACTION_SEND_CHAT -> sendChat(i.getStringExtra("TEXT") ?: "")
             ACTION_START_SCREEN_SHARE -> startScreenShare(i)
@@ -188,7 +196,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         localSharing = false
         emitParticipants()
         uiListener?.onScreenShare(false)
-        uiListener?.onRemoteVideo(null)
+        pushRemoteVideo(null)
         audioManager?.mode = AudioManager.MODE_NORMAL
     }
 
@@ -284,14 +292,14 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 sharingPeers.remove(from)
                 rtcEngine?.removePeer(from)
                 emitParticipants()
-                if (sharingPeers.isEmpty()) uiListener?.onRemoteVideo(null)
+                if (sharingPeers.isEmpty()) pushRemoteVideo(null)
             }
             "screen" -> {
                 if (p.optBoolean("on")) {
                     sharingPeers.add(from)
                 } else {
                     sharingPeers.remove(from)
-                    if (sharingPeers.isEmpty()) uiListener?.onRemoteVideo(null)
+                    if (sharingPeers.isEmpty()) pushRemoteVideo(null)
                 }
                 emitParticipants()
             }
@@ -358,7 +366,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     }
 
     override fun onRemoteVideo(peerId: String, track: VideoTrack) {
-        uiListener?.onRemoteVideo(track)
+        pushRemoteVideo(track)
     }
 
     // ---- Chat, loa, giao diện ----
@@ -366,6 +374,9 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private fun sendChat(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (signaling == null) {
+            com.lunaa.app.DiagLog.write("Chat", "chưa có kết nối tín hiệu, tin không gửi đi được")
+        }
         signaling?.send("chat", JSONObject().put("name", myName).put("text", clean))
         emitChat("Bạn", clean, true)
     }
@@ -427,6 +438,19 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             .setAutoCancel(true)
             .build()
         mgr.notify(NOTIFICATION_ID + 2, n)
+    }
+
+    private fun setMicState(on: Boolean) {
+        micOn = on
+        rtcEngine?.setMicEnabled(on)
+        callPopup?.setMic(on)
+        uiListener?.onMicState(on)
+    }
+
+    // Đẩy video nhận được lên popup (và giao diện chính)
+    private fun pushRemoteVideo(track: VideoTrack?) {
+        uiListener?.onRemoteVideo(track)
+        callPopup?.setRemoteVideo(track, eglContext)
     }
 
     // ---- Nút trên popup nổi ----
@@ -530,6 +554,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isRunning = false
         handler.removeCallbacks(timerRunnable)
         signaling?.send("presence", JSONObject().put("action", "leave").put("name", myName))
         teardownCall()
@@ -567,6 +592,9 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
         private const val NOTIFICATION_ID = 1001
         private const val SILENCE_MS = 60_000L
+
+        @Volatile
+        var isRunning = false
         private const val SUPABASE_URL = "https://aakjtgtfrlsqhghjvdmt.supabase.co"
         private const val SUPABASE_KEY = "sb_publishable_bfpDknie-GSHmTEIGT2LoA_AuoCu2oJ"
     }

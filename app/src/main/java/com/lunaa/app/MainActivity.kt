@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                 runJs("setScreenState($on);")
             }
             override fun onRemoteVideo(track: VideoTrack?) = attachRemoteVideo(track)
+            override fun onMicState(on: Boolean) =
+                runJs("setMicState($on);")
             override fun onSilence(on: Boolean) =
                 runJs("setSilenceState($on);")
             override fun onCallEnded() {
@@ -370,6 +372,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     // Bong bóng chat chỉ hiện khi bạn thoát ra màn hình khác, trong app thì dùng khung chat
     override fun onStart() {
         super.onStart()
+        RecoveryState.cancelRejoin(this)
         // Hiện lại giao diện: bật lại render và JS
         webView.onResume()
         webView.resumeTimers()
@@ -381,6 +384,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
 
     override fun onStop() {
         super.onStop()
+        // Nếu tiến trình bị hệ thống dừng, hẹn popup khôi phục sau 20 giây (dịch vụ không chạy thì mới hiện)
+        if (inCall) RecoveryState.scheduleRejoin(this, 20_000L)
         // Thoát app: tắt render và JS của giao diện chính để tiết kiệm CPU.
         // Popup nổi dùng WebView riêng nên vẫn chạy.
         webView.onPause()

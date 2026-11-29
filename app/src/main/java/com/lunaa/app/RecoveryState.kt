@@ -35,15 +35,21 @@ object RecoveryState {
         )
     }
 
-    // Gọi từ bộ bắt lỗi toàn cục: nếu đang trong phòng, hẹn popup khôi phục sau 2 giây
-    fun scheduleRejoin(context: Context) {
+    private fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, REQ_REJOIN,
+        Intent(context, RejoinReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    // Hẹn popup khôi phục sau delayMs. Nếu dịch vụ cuộc gọi vẫn chạy khi hẹn đến, popup sẽ không hiện.
+    fun scheduleRejoin(context: Context, delayMs: Long = 2000L) {
         if (!read(context).inCall) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = PendingIntent.getBroadcast(
-            context, REQ_REJOIN,
-            Intent(context, RejoinReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 2000, pi)
+        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs, pendingIntent(context))
+    }
+
+    fun cancelRejoin(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pendingIntent(context))
     }
 }

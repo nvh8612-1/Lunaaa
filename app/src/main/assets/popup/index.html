@@ -25,7 +25,7 @@
       position: relative; display: grid; place-items: center;
       background: linear-gradient(135deg, rgba(56,189,248,.55), rgba(168,85,247,.45), rgba(52,211,153,.55));
       border: 1.5px solid rgba(255,255,255,.75);
-      box-shadow: 0 0 calc(var(--voice) * 14px) calc(var(--voice) * 3px) rgba(34,197,94,calc(var(--voice) * .92)), 0 4px 12px rgba(15,23,42,.25);
+      box-shadow: none;
       transform: scale(calc(1 + var(--voice) * .14)); overflow: hidden;
     }
     .mini-bubble img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
@@ -68,7 +68,7 @@
       --voice: 0; width: 60px; height: 60px; border-radius: 50%; padding: 3px;
       background: linear-gradient(135deg, rgba(56,189,248,.45), rgba(168,85,247,.4));
       border: 2px solid rgba(255,255,255,.55);
-      box-shadow: 0 0 calc(var(--voice) * 20px) calc(var(--voice) * 4px) rgba(34,197,94,calc(var(--voice) * .95));
+      box-shadow: none;
       transform: scale(calc(1 + var(--voice) * .14)); overflow: hidden;
     }
     .voice-bubble.speaking { border-color: rgba(74,222,128,.9); }
@@ -85,6 +85,8 @@
     #btnShareScreen { background: #2563eb; color: #fff; }
     #btnShareScreen.sharing { background: #22c55e; color: #052e16; }
     #btnOpenChat { background: #334155; color: #f8fafc; }
+    #btnMic { background: #334155; color: #f8fafc; }
+    #btnMic.off { background: #dc2626; color: #fff; }
     .circle-btn svg { width: 21px; height: 21px; fill: currentColor; }
 
     /* Khung chat */
@@ -110,6 +112,10 @@
       display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
     }
     #btnSendChat svg { width: 16px; height: 16px; fill: currentColor; }
+    .avatar-initial {
+      width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center;
+      color: #fff; font-weight: 700; font-size: 16px; user-select: none;
+    }
   </style>
 </head>
 <body>
@@ -118,7 +124,7 @@
   <div id="miniBubbleWrap">
     <div class="mini-float">
       <div class="mini-bubble" id="miniBubble">
-        <img id="miniAvatar" src="" alt="Avatar" />
+        <div id="miniAvatar" class="avatar-initial">B</div>
       </div>
       <span class="unread-badge" id="unreadBadge"></span>
     </div>
@@ -139,6 +145,12 @@
         <div class="participants" id="participants"></div>
 
         <div class="actions">
+          <div class="action-item">
+            <button id="btnMic" class="circle-btn" type="button" aria-label="Mic">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+            <span id="micLabel">Mic</span>
+          </div>
           <div class="action-item">
             <button id="btnDecline" class="circle-btn" type="button" aria-label="Từ chối">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1-.29-.71c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
@@ -311,11 +323,19 @@
       resetIdleTimer();
     }
 
+    // Báo Android chiều cao thực của popup để cửa sổ không bị cắt
+    function fitWindow() {
+      if (!popupOpen) return;
+      const h = Math.ceil(document.querySelector('.call-popup').getBoundingClientRect().height) + 16;
+      send('setPopupHeight', h);
+    }
+
     function setChatMode(on) {
       chatMode = on;
       callMenu.classList.toggle('hidden', on);
       chatPanel.classList.toggle('open', on);
       popupTitle.textContent = on ? 'Chat' : 'Cuộc gọi thoại';
+      requestAnimationFrame(fitWindow);
       if (on) setTimeout(() => chatInput.focus(), 50);
     }
 
@@ -325,6 +345,14 @@
     });
 
     $('btnOpenChat').addEventListener('click', () => setChatMode(true));
+
+    $('btnMic').addEventListener('click', () => send('toggleMic'));
+
+    // Kotlin gọi khi mic đổi (từ popup hoặc giao diện chính)
+    function setMicState(on) {
+      $('btnMic').classList.toggle('off', !on);
+      $('micLabel').textContent = on ? 'Mic' : 'Đã tắt';
+    }
 
     $('btnDecline').addEventListener('click', () => {
       popupOpen = false;
@@ -341,7 +369,11 @@
       if (!text) return;
       chatInput.value = '';
       send('sendChat', text);   // tin hiện lên khi Android phát lại, không tự thêm ở đây
+      chatInput.focus();        // giữ bàn phím sau khi gửi
     });
+
+    // Lỗi JavaScript trong popup được ghi vào log để dễ tìm
+    window.addEventListener('error', e => send('log', 'JS lỗi: ' + e.message));
 
     // ---- Hàm Android gọi vào ----
 
@@ -355,6 +387,20 @@
       renderParticipants();
     }
 
+    function colorOf(id) {
+      let h = 0;
+      for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
+      return `hsl(${h} 55% 42%)`;
+    }
+
+    function initialEl(id, name) {
+      const el = document.createElement('div');
+      el.className = 'avatar-initial';
+      el.textContent = (name || '?').trim().charAt(0).toUpperCase();
+      el.style.background = colorOf(id);
+      return el;
+    }
+
     function renderParticipants() {
       const box = $('participants');
       box.innerHTML = '';
@@ -365,10 +411,7 @@
         const bubble = document.createElement('div');
         bubble.className = 'voice-bubble';
         bubble.dataset.voiceId = p.id;
-        const img = document.createElement('img');
-        img.src = avatarOf(p.id === 'self' ? 'me' : p.id);
-        img.alt = p.name;
-        bubble.appendChild(img);
+        bubble.appendChild(initialEl(p.id, p.name));
         const name = document.createElement('span');
         name.textContent = p.name;
         wrap.append(bubble, name);
@@ -381,6 +424,7 @@
         box.appendChild(empty);
       }
       applyLevels();
+      requestAnimationFrame(fitWindow);
     }
 
     // Mức âm thanh từ WebRTC, 4 lần/giây: {"self":0.1, "<id>":0.0}
@@ -389,21 +433,29 @@
       applyLevels();
     }
 
+    // Viền sáng: độ dày theo mức âm thanh, màu xanh khi đang nói
+    function setRing(el, lv) {
+      const ring = Math.round(visual(lv) * 10);
+      el.style.boxShadow = ring > 0 ? `0 0 0 ${ring}px rgba(34,197,94,0.9)` : 'none';
+      el.classList.toggle('speaking', lv > SPEAK_THRESHOLD);
+    }
+
     function applyLevels() {
       let loudestId = 'self';
       let loudest = levels.self || 0;
       document.querySelectorAll('[data-voice-id]').forEach(el => {
-        const lv = levels[el.dataset.voiceId] || 0;
-        el.style.setProperty('--voice', visual(lv).toFixed(3));
-        el.classList.toggle('speaking', lv > SPEAK_THRESHOLD);
+        const id = el.dataset.voiceId;
+        const lv = levels[id] || 0;
+        setRing(el, lv);
         if (lv > loudest) {
           loudest = lv;
-          loudestId = el.dataset.voiceId;
+          loudestId = id;
         }
       });
-      // Bong bóng mini hiện người đang nói to nhất
-      miniBubble.style.setProperty('--voice', visual(loudest).toFixed(3));
-      miniAvatar.src = avatarOf(loudestId === 'self' ? 'me' : loudestId);
+      setRing(miniBubble, loudest);
+      const name = loudestId === 'self' ? 'Bạn' : (participants.find(p => p.id === loudestId) || {}).name;
+      miniAvatar.textContent = (name || 'B').trim().charAt(0).toUpperCase();
+      miniAvatar.style.background = colorOf(loudestId);
     }
 
     function setSharing(on) {
@@ -427,6 +479,7 @@
       div.appendChild(txt);
       chatMessages.appendChild(div);
       chatMessages.scrollTop = chatMessages.scrollHeight;
+      requestAnimationFrame(fitWindow);
 
       if (!m.self && !popupOpen) {
         unread++;
