@@ -9,6 +9,8 @@ import android.os.SystemClock
 object RecoveryState {
     private const val PREFS = "lunaa_state"
     private const val REQ_REJOIN = 77
+    private const val REQ_WATCHDOG = 78
+    private const val WATCHDOG_MS = 60_000L
 
     data class State(val inCall: Boolean, val room: String, val preset: String)
 
@@ -18,12 +20,14 @@ object RecoveryState {
             .putString("room", room)
             .putString("preset", preset)
             .commit()
+        startWatchdog(context)
     }
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("inCall", false)
             .commit()
+        stopWatchdog(context)
     }
 
     fun read(context: Context): State {
@@ -51,5 +55,27 @@ object RecoveryState {
     fun cancelRejoin(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(pendingIntent(context))
+    }
+
+    private fun watchdogIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, REQ_WATCHDOG,
+        Intent(context, RejoinReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    // Kiểm tra định kỳ trong lúc gọi: nếu hệ thống dừng app khi đang mở, popup khôi phục vẫn hiện
+    fun startWatchdog(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + WATCHDOG_MS,
+            WATCHDOG_MS,
+            watchdogIntent(context)
+        )
+    }
+
+    fun stopWatchdog(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(watchdogIntent(context))
     }
 }

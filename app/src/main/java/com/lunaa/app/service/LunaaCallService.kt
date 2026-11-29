@@ -551,6 +551,17 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        callPopup?.onScreenChanged()
+    }
+
+    // Ghi lại mức áp lực RAM của hệ thống để biết khi nào app bị thu hồi bộ nhớ
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.lunaa.app.DiagLog.write("Memory", "mức thu hồi RAM: $level")
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {

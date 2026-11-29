@@ -36,6 +36,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     private var pendingRoomId: String? = null
     private var pendingPreset = "780p"
     private var pendingJoin: Pair<String, String>? = null
+    private var pageUnloaded = false
+    private var currentRoom = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +58,9 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (inCall && url?.startsWith("file:///android_asset") == true) {
+                        runJs("showCallControls(${JSONObject.quote(currentRoom)});")
+                    }
                     // Sau khi giao diện tải xong, tự tham gia phòng nếu được mở từ popup khôi phục
                     pendingJoin?.let { (room, preset) ->
                         pendingJoin = null
@@ -245,6 +250,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         if (!Settings.canDrawOverlays(this)) {
             toast("Cấp quyền hiển thị trên ứng dụng khác để thấy bong bóng chat khi thu nhỏ")
         }
+        currentRoom = roomId
         RecoveryState.markInCall(this, roomId, preset)
         com.lunaa.app.utils.ShizukuShell.connect(this)
         inCall = true
@@ -258,6 +264,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             })
         }
         RecoveryState.clear(this)
+        currentRoom = ""
         inCall = false
         sharing = false
         attachRemoteVideo(null)
@@ -373,6 +380,10 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     override fun onStart() {
         super.onStart()
         RecoveryState.cancelRejoin(this)
+        if (pageUnloaded) {
+            pageUnloaded = false
+            webView.loadUrl("file:///android_asset/ui/index.html")
+        }
         // Hiện lại giao diện: bật lại render và JS
         webView.onResume()
         webView.resumeTimers()
@@ -384,6 +395,11 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
 
     override fun onStop() {
         super.onStop()
+        // Đang gọi: xóa nội dung giao diện để giải phóng RAM. Trạng thái cuộc gọi vẫn nằm trong dịch vụ nền.
+        if (inCall) {
+            webView.loadUrl("about:blank")
+            pageUnloaded = true
+        }
         // Nếu tiến trình bị hệ thống dừng, hẹn popup khôi phục sau 20 giây (dịch vụ không chạy thì mới hiện)
         if (inCall) RecoveryState.scheduleRejoin(this, 20_000L)
         // Thoát app: tắt render và JS của giao diện chính để tiết kiệm CPU.

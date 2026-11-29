@@ -4,23 +4,27 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.TextView
+import com.lunaa.app.DiagLog
 import org.json.JSONObject
 import org.webrtc.EglBase
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
-import com.lunaa.app.DiagLog
+import kotlin.math.abs
 
-// Popup nổi: hiển thị assets/popup/index.html trong cửa sổ overlay.
-// Chế độ bong bóng: cửa sổ hẹp sát mép phải/trái. Chế độ mở: cửa sổ toàn màn hình.
+// Bong bóng nhỏ (view gốc) bám mép màn hình. Bấm bong bóng để mở popup nhỏ.
+// Popup chỉ chiếm đúng khung của nó, mọi chạm bên ngoài đi xuống app bên dưới.
 class CallPopupManager(
     private val context: Context,
     private val onDecline: () -> Unit,
@@ -30,8 +34,51 @@ class CallPopupManager(
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
+    private val density = context.resources.displayMetrics.density
+    private fun dp(v: Int): Int = (v * density).toInt()
+    private val bubbleSize = dp(56)
 
-    // Chạy trên luồng chính, bắt mọi lỗi để không làm sập app
+    private var active = false
+    private var cardOpen = false
+    private var cardAdded = false
+    private var bubbleAdded = false
+    private var unread = 0
+    private var lastHeightDp = 420
+    private var lastRoom = ""
+    private var lastSharing = false
+    private var lastMic = true
+    private var lastParticipants = "[]"
+    private val chatLog = ArrayList<String>()
+
+    // WebView của popup, giữ lại giữa các lần mở để không mất trạng thái
+    private var webView: WebView? = null
+    private var pageReady = false
+
+    // Bong bóng
+    private var bubble: TextView? = null
+    private val bubbleParams = WindowManager.LayoutParams(
+        bubbleSize, bubbleSize, overlayType(),
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = 0
+        y = 200
+    }
+
+    // Màn hình người khác chia sẻ, hiển thị phía trên khung popup
+    private var remoteTrack: VideoTrack? = null
+    private var eglCtx: EglBase.Context? = null
+    private var videoView: SurfaceViewRenderer? = null
+    private var videoSink: VideoTrack? = null
+
+    private fun overlayType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
     private fun post(block: () -> Unit) {
         main.post {
             try {
@@ -41,74 +88,51 @@ class CallPopupManager(
             }
         }
     }
-    private val density = context.resources.displayMetrics.density
-    private fun dp(v: Int): Int = (v * density).toInt()
 
-    private var webView: WebView? = null
-    private var attached = false
-    private var pageReady = false
-    private var open = false
-    private var side = "right"
+    // ---- Vòng đời ----
 
-    // Màn hình người khác đang chia sẻ, hiển thị phía trên khung popup
-    private var remoteTrack: VideoTrack? = null
-    private var eglCtx: EglBase.Context? = null
-    private var videoView: SurfaceViewRenderer? = null
-    private var videoSink: VideoTrack? = null
-    private var lastHeightDp = 470
-    private var lastMic = true
-
-    // Trạng thái để phát lại khi WebView được tạo lại
-    private var lastRoom = ""
-    private var lastSharing = false
-    private var lastParticipants = "[]"
-    private val chatLog = ArrayList<String>()
-
-    private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-
-    private fun bubbleParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        dp(64), WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        gravity = (if (side == "left") Gravity.START else Gravity.END) or Gravity.TOP
-    }
-
-    private fun openParams(hDp: Int = 470): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        dp(330), dp(hDp), overlayType(),
-        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        y = if (videoView != null) dp(216) else dp(60)
-        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
-    }
-
-    // Hiện bong bóng. Gọi lại khi đang hiện thì chỉ cập nhật tên phòng.
     fun show(roomId: String) {
-        try {
-            showInner(roomId)
-        } catch (e: Throwable) {
-            DiagLog.write("Popup", "Hiện popup lỗi: ${e.javaClass.simpleName} ${e.message}")
-            hide()
+        lastRoom = roomId
+        if (!Settings.canDrawOverlays(context)) {
+            DiagLog.write("Popup", "Chưa có quyền hiển thị trên ứng dụng khác")
+            return
         }
+        active = true
+        ensureWebView()
+        addBubble()
+    }
+
+    // App mở lại: ẩn bong bóng và popup
+    fun hide() {
+        active = false
+        closeCard()
+        removeBubble()
+    }
+
+    fun reset() {
+        hide()
+        detachVideo()
+        try {
+            if (cardAdded) webView?.let { wm.removeView(it) }
+        } catch (_: Exception) {
+        }
+        cardAdded = false
+        webView?.destroy()
+        webView = null
+        pageReady = false
+        unread = 0
+        lastRoom = ""
+        lastSharing = false
+        lastParticipants = "[]"
+        chatLog.clear()
+        remoteTrack = null
+        eglCtx = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun showInner(roomId: String) {
-        lastRoom = roomId
-        if (attached) {
-            exec("setRoom(${JSONObject.quote(roomId)});")
-            return
-        }
-        if (!Settings.canDrawOverlays(context)) return
-
-        val view = WebView(context.applicationContext).apply {
+    private fun ensureWebView() {
+        if (webView != null) return
+        webView = WebView(context.applicationContext).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -121,57 +145,186 @@ class CallPopupManager(
             addJavascriptInterface(Bridge(), "PopupBridge")
             loadUrl("file:///android_asset/popup/index.html")
         }
-        webView = view
-        try {
-            wm.addView(view, bubbleParams())
-        } catch (e: Exception) {
-            webView = null
-            view.destroy()
-            throw e
-        }
-        attached = true
-        open = false
     }
 
-    fun hide() {
+    // ---- Bong bóng ----
+
+    private fun makeBubble(): TextView {
+        val tv = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#5865F2"))
+            }
+        }
+        var sx = 0
+        var sy = 0
+        var tx = 0f
+        var ty = 0f
+        tv.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    sx = bubbleParams.x
+                    sy = bubbleParams.y
+                    tx = e.rawX
+                    ty = e.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    bubbleParams.x = sx + (e.rawX - tx).toInt()
+                    bubbleParams.y = sy + (e.rawY - ty).toInt()
+                    try {
+                        wm.updateViewLayout(tv, bubbleParams)
+                    } catch (_: Exception) {
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (abs(e.rawX - tx) < 10 && abs(e.rawY - ty) < 10) openCard() else snapToEdge()
+                    true
+                }
+                else -> false
+            }
+        }
+        return tv
+    }
+
+    // Bám vào mép trái hoặc phải gần nhất
+    private fun snapToEdge() {
+        val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels
+        val screenH = dm.heightPixels
+        bubbleParams.x = if (bubbleParams.x + bubbleSize / 2 < screenW / 2) dp(6) else screenW - bubbleSize - dp(6)
+        bubbleParams.y = bubbleParams.y.coerceIn(dp(40), screenH - bubbleSize - dp(40))
+        bubble?.let {
+            try {
+                wm.updateViewLayout(it, bubbleParams)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun addBubble() {
+        if (!active || bubbleAdded || cardOpen) return
+        if (bubble == null) bubble = makeBubble()
+        try {
+            wm.addView(bubble, bubbleParams)
+            bubbleAdded = true
+        } catch (e: Exception) {
+            DiagLog.write("Popup", "Hiện bong bóng lỗi: ${e.message}")
+        }
+        refreshBubble()
+    }
+
+    private fun removeBubble() {
+        if (!bubbleAdded) return
+        try {
+            wm.removeView(bubble)
+        } catch (_: Exception) {
+        }
+        bubbleAdded = false
+    }
+
+    private fun refreshBubble() {
+        bubble?.text = if (unread > 0) unread.toString() else "Chat"
+    }
+
+    // ---- Popup nhỏ ----
+
+    private fun screenWpx(): Int = context.resources.displayMetrics.widthPixels
+    private fun screenHpx(): Int = context.resources.displayMetrics.heightPixels
+
+    // Khung hình người khác chia sẻ: 16:9, không chiếm quá 35% chiều cao màn hình
+    private fun videoWidthPx(): Int = minOf(dp(330), screenWpx() - dp(16))
+    private fun videoHeightPx(): Int = minOf(videoWidthPx() * 9 / 16, screenHpx() * 35 / 100)
+
+    // Tính lại mỗi lần cần, để đúng với hướng màn hình hiện tại
+    private fun cardParams(h: Int): WindowManager.LayoutParams {
+        val w = minOf(dp(330), screenWpx() - dp(16))
+        val hPx = minOf(dp(h), screenHpx() - dp(24))
+        val topPx = if (videoView != null) dp(20) + videoHeightPx() + dp(10) else dp(60)
+        val yPx = minOf(topPx, screenHpx() - hPx - dp(8)).coerceAtLeast(0)
+        return WindowManager.LayoutParams(
+            w, hPx, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            this.y = yPx
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        }
+    }
+
+    private fun openCard() {
+        if (cardOpen || !active) return
+        ensureWebView()
+        cardOpen = true
+        unread = 0
+        refreshBubble()
+        removeBubble()
+        attachVideo()
+        val view = webView ?: return
+        try {
+            if (cardAdded) {
+                wm.updateViewLayout(view, cardParams(lastHeightDp))
+            } else {
+                wm.addView(view, cardParams(lastHeightDp))
+                cardAdded = true
+            }
+        } catch (e: Exception) {
+            DiagLog.write("Popup", "Mở popup lỗi: ${e.message}")
+            cardOpen = false
+            addBubble()
+        }
+    }
+
+    fun closeCard() {
+        if (!cardOpen) return
+        cardOpen = false
         detachVideo()
-        if (!attached) return
-        try {
-            webView?.let { wm.removeView(it) }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        webView?.let {
+            if (cardAdded) {
+                try {
+                    wm.removeView(it)
+                } catch (_: Exception) {
+                }
+                cardAdded = false
+            }
         }
-        webView?.destroy()
-        webView = null
-        attached = false
-        pageReady = false
-        open = false
+        addBubble()
     }
 
-    // Gọi khi kết thúc cuộc gọi: ẩn và xóa trạng thái
-    fun reset() {
-        hide()
-        lastRoom = ""
-        lastSharing = false
-        lastParticipants = "[]"
-        chatLog.clear()
+    private fun updateCard() {
+        if (!cardOpen || !cardAdded) return
+        val view = webView ?: return
+        try {
+            wm.updateViewLayout(view, cardParams(lastHeightDp))
+        } catch (e: Exception) {
+            DiagLog.write("Popup", "Cập nhật vị trí lỗi: ${e.message}")
+        }
     }
 
-    fun setMic(on: Boolean) {
-        lastMic = on
-        exec("setMicState($on);")
+    // Xoay màn hình: đặt lại bong bóng, popup và khung hình theo kích thước mới
+    fun onScreenChanged() {
+        post {
+            if (bubbleAdded) snapToEdge()
+            if (cardOpen && cardAdded) {
+                if (videoView != null) attachVideo()
+                updateCard()
+            }
+        }
     }
+
+    // ---- Video người khác chia sẻ ----
 
     fun setRemoteVideo(track: VideoTrack?, egl: EglBase.Context?) {
-        main.post {
-            try {
-                remoteTrack = track
-                eglCtx = egl
-                if (open) attachVideo()
-                updateCard()
-            } catch (e: Throwable) {
-                DiagLog.write("Popup", "Video lỗi: ${e.javaClass.simpleName} ${e.message}")
-            }
+        post {
+            remoteTrack = track
+            eglCtx = egl
+            if (cardOpen) attachVideo()
+            updateCard()
         }
     }
 
@@ -188,7 +341,7 @@ class CallPopupManager(
         wm.addView(
             v,
             WindowManager.LayoutParams(
-                dp(330), dp(186), overlayType(),
+                videoWidthPx(), videoHeightPx(), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
@@ -215,20 +368,16 @@ class CallPopupManager(
         v.release()
     }
 
-    // Đẩy khung popup xuống khi có video phía trên
-    private fun updateCard() {
-        if (!open) return
-        val view = webView ?: return
-        try {
-            wm.updateViewLayout(view, openParams(lastHeightDp))
-        } catch (e: Exception) {
-            DiagLog.write("Popup", "Cập nhật vị trí lỗi: ${e.message}")
-        }
-    }
+    // ---- Trạng thái gửi vào popup ----
 
     fun setSharing(on: Boolean) {
         lastSharing = on
         exec("setSharing($on);")
+    }
+
+    fun setMic(on: Boolean) {
+        lastMic = on
+        exec("setMicState($on);")
     }
 
     fun setParticipants(json: String) {
@@ -245,6 +394,10 @@ class CallPopupManager(
         chatLog.add(json)
         if (chatLog.size > 100) chatLog.removeAt(0)
         exec("addChatMessage(${JSONObject.quote(json)});")
+        if (!self && !cardOpen) {
+            unread++
+            refreshBubble()
+        }
     }
 
     private fun exec(js: String) {
@@ -252,7 +405,6 @@ class CallPopupManager(
         webView?.evaluateJavascript(js, null)
     }
 
-    // Phát lại toàn bộ trạng thái sau khi trang được tải xong
     private fun replay() {
         exec("setRoom(${JSONObject.quote(lastRoom)});")
         exec("setSharing($lastSharing);")
@@ -261,46 +413,20 @@ class CallPopupManager(
         chatLog.forEach { exec("addChatMessage(${JSONObject.quote(it)});") }
     }
 
-    private fun applyOpen(on: Boolean) {
-        val view = webView ?: return
-        open = on
-        if (on) attachVideo() else detachVideo()
-        try {
-            wm.updateViewLayout(view, if (on) openParams(lastHeightDp) else bubbleParams())
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
+    // ---- Cầu nối JS -> Android ----
 
-    // Cầu nối JS -> Android. Các hàm này chạy trên luồng nền, nên chuyển sang luồng chính.
     private inner class Bridge {
-        @JavascriptInterface
-        fun setPopupOpen(on: Boolean) {
-            post { applyOpen(on) }
-        }
-
-        @JavascriptInterface
-        fun setSide(value: String) {
-            post {
-                side = if (value == "left") "left" else "right"
-                if (!open) applyOpen(false)
-            }
-        }
-
         @JavascriptInterface
         fun setPopupHeight(h: Int) {
             post {
-                if (!open) return@post
-                val view = webView ?: return@post
-                val maxDp = context.resources.displayMetrics.heightPixels / density
-                val target = h.coerceIn(200, (maxDp - 100).toInt().coerceAtLeast(200))
-                lastHeightDp = target
-                try {
-                    wm.updateViewLayout(view, openParams(target))
-                } catch (e: Exception) {
-                    DiagLog.write("Popup", "Đổi chiều cao lỗi: ${e.message}")
-                }
+                lastHeightDp = h.coerceIn(200, (context.resources.displayMetrics.heightPixels / density).toInt() - 100)
+                updateCard()
             }
+        }
+
+        @JavascriptInterface
+        fun close() {
+            post { closeCard() }
         }
 
         @JavascriptInterface
