@@ -51,6 +51,8 @@
             android:name=".ScreenShareActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <provider

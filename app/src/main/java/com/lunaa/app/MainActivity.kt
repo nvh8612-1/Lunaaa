@@ -89,11 +89,14 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             )
         })
 
+        LocalChat.start(this)
+        LocalChat.listener = { json -> runJs("onLocalMessage(${JSONObject.quote(json)});") }
         LunaaCallService.uiListener = object : LunaaCallService.UiListener {
             override fun onParticipants(json: String) =
                 runJs("onParticipants(${JSONObject.quote(json)});")
-            override fun onChat(json: String) =
-                runJs("onChatMessage(${JSONObject.quote(json)});")
+            override fun onChat(json: String) {
+                // Chat trong phòng gọi hiện ở popup, tab Chat là kênh Local
+            }
             override fun onSpeaker(on: Boolean) =
                 runJs("setSpeakerState($on);")
             override fun onScreenShare(on: Boolean) {
@@ -354,6 +357,11 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         // Gửi phòng đã tham gia gần nhất để giao diện hiện nút Tham gia phòng cũ
         val last = RecoveryState.read(this).room
         if (last.isNotEmpty()) runJs("setLastRoom(${JSONObject.quote(last)});")
+        LocalChat.snapshot().forEach { runJs("onLocalMessage(${JSONObject.quote(it)});") }
+    }
+
+    override fun onSendLocal(text: String) {
+        LocalChat.send(text)
     }
 
     override fun onConnectShizuku() {
@@ -391,6 +399,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     override fun onStart() {
         super.onStart()
         RecoveryState.cancelRejoin(this)
+        LocalChat.foreground = true
         if (pageUnloaded) {
             pageUnloaded = false
             webView.loadUrl("file:///android_asset/ui/index.html")
@@ -411,6 +420,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             webView.loadUrl("about:blank")
             pageUnloaded = true
         }
+        LocalChat.foreground = false
         // Nếu tiến trình bị hệ thống dừng, hẹn popup khôi phục sau 20 giây (dịch vụ không chạy thì mới hiện)
         if (inCall) RecoveryState.scheduleRejoin(this, 20_000L)
         // Thoát app: tắt render và JS của giao diện chính để tiết kiệm CPU.

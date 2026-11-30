@@ -18,6 +18,7 @@ class WebAppBridge(private val callback: BridgeCallback) {
         fun onSendChat(text: String)
         fun onVideoRect(x: Double, y: Double, w: Double, h: Double)
         fun onTestMic()
+        fun onSendLocal(text: String)
     }
 
     @JavascriptInterface
@@ -58,4 +59,7 @@ class WebAppBridge(private val callback: BridgeCallback) {
 
     @JavascriptInterface
     fun testMic() { callback.onTestMic() }
+
+    @JavascriptInterface
+    fun sendLocal(text: String) { callback.onSendLocal(text) }
 }

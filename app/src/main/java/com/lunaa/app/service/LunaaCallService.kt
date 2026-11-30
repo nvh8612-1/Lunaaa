@@ -548,7 +548,11 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             if (localSharing) {
                 stopScreenShare()
             } else {
-                startActivity(Intent(this, ScreenShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivity(
+                    Intent(this, ScreenShareActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                )
             }
         } catch (e: Throwable) {
             com.lunaa.app.DiagLog.write("Popup", "Chia sẻ lỗi: ${e.javaClass.simpleName} ${e.message}")
