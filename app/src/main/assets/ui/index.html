@@ -46,6 +46,9 @@
         <button class="btn btn-primary" onclick="createRoom()">Tạo phòng</button>
         <button class="btn btn-secondary" onclick="joinRoom()">Vào phòng</button>
       </div>
+      <button class="btn btn-quick" onclick="quickJoin()">Vào Nhanh</button>
+      <button class="btn btn-secondary btn-wide hidden" id="btnLastRoom" onclick="joinLastRoom()">Tham gia phòng cũ: <span id="lastRoomText"></span></button>
+      <div class="quick-note">Phòng mặc định: <span id="quickRoomText"></span></div>
     </div>
 
     <button class="btn btn-secondary" style="width:100%;margin:0 0 8px" onclick="testMic()">Kiểm tra micro</button>
