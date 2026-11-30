@@ -8,136 +8,199 @@
 </head>
 <body>
 
-<!-- Bộ icon vẽ bằng SVG, không dùng ảnh hay emoji -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 L3 14 H11 L10 22 L21 9 H13 Z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9 L12 15 L18 9"/></symbol>
-    <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 6 L15 12 L9 18"/></symbol>
-    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z"/><path d="M16 9 Q18 12 16 15"/><path d="M18.5 6.5 Q22 12 18.5 17.5"/></symbol>
-    <symbol id="i-speaker-off" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z"/><path d="M16 9 L22 15 M22 9 L16 15"/></symbol>
-    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5 H20 V16 H9 L5 20 V16 H4 Z"/></symbol>
-    <symbol id="i-add-user" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20 C2 15 6 13 9 13 C12 13 16 15 16 20"/><path d="M19 8 V14 M16 11 H22"/></symbol>
-    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11 A7 7 0 0 0 19 11 M12 18 V22 M8 22 H16"/></symbol>
-    <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11 A7 7 0 0 0 19 11 M12 18 V22 M8 22 H16 M3 3 L21 21"/></symbol>
-    <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20 H16 M12 16 V20"/></symbol>
-    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.8" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-hangup" viewBox="0 0 24 24"><path d="M2 14 Q12 4 22 14 L19 17 L15 14 V11 Q12 10 9 11 V14 L5 17 Z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 12 L21 4 L15 20 L11 13 Z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"/></symbol>
-    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M4 4 H9 L11 9 L8 11 Q9 14 13 16 L15 13 L20 15 V20 Q20 21 19 21 Q5 20 4 5 Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-room" viewBox="0 0 24 24"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-4l-4 4v-4H7a3 3 0 0 1-3-3z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8M3 3l18 18"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-speaker-off" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-hangup" viewBox="0 0 24 24"><path d="M3 14q9-9 18 0l-3 3-3-2v-2q-3-1-6 0v2l-3 2z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol>
   </defs>
 </svg>
 
-<!-- Màn hình chính: vào/tạo phòng -->
-<section id="lobby" class="screen">
-  <header class="lobby-top">
-    <h1>Phòng gọi</h1>
-    <button class="round-btn" onclick="connectShizuku()" title="Shizuku"><svg class="ico"><use href="#i-bolt"/></svg></button>
-  </header>
+<div class="app">
 
-  <div class="lobby-body">
-    <div class="card">
-      <h2>Vào hoặc tạo phòng</h2>
-      <p>Nhập mã phòng để vào. Để trống khi tạo phòng mới.</p>
-      <input type="text" id="roomInput" class="input" placeholder="Mã phòng (VD: lunaa-123)" autocomplete="off">
-      <div class="btn-row">
-        <button class="btn btn-primary" onclick="createRoom()">Tạo phòng</button>
-        <button class="btn btn-secondary" onclick="joinRoom()">Vào phòng</button>
+  <!-- Thanh trên -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">L</div>
+      <div class="brand-text">
+        <b>Lunaa</b>
+        <small id="statusLine">Chưa vào phòng</small>
       </div>
-      <button class="btn btn-quick" onclick="quickJoin()">Vào Nhanh</button>
-      <button class="btn btn-secondary btn-wide hidden" id="btnLastRoom" onclick="joinLastRoom()">Tham gia phòng cũ: <span id="lastRoomText"></span></button>
-      <div class="quick-note">Phòng mặc định: <span id="quickRoomText"></span></div>
     </div>
-
-    <button class="btn btn-secondary" style="width:100%;margin:0 0 8px" onclick="testMic()">Kiểm tra micro</button>
-    <div class="label">Chất lượng stream</div>
-    <div class="chips">
-      <button class="chip active" onclick="selectPreset('780p', this)">780p · 45fps</button>
-      <button class="chip" onclick="selectPreset('480p', this)">480p · 30–15fps</button>
-    </div>
-
-    <div class="label">Tài khoản</div>
-    <div class="user-row" onclick="changeAvatar()">
-      <img id="userAvatar" class="avatar" src="" alt="">
-      <div class="user-text"><b>Bạn</b><small>Nhấn để đổi avatar</small></div>
-    </div>
-  </div>
-
-  <!-- Mini call: hiện khi đang trong phòng nhưng đã thu nhỏ -->
-  <div id="miniCall" class="mini-call" onclick="expandCall()">
-    <div class="mini-info">
-      <div class="mini-room" id="miniRoom">RoomID</div>
-      <div class="mini-time" id="miniTime">0:00</div>
-    </div>
-    <button class="round-btn" id="miniMicBtn" onclick="toggleMic(event)" title="Mic"></button>
-    <button class="round-btn danger" onclick="leaveRoom(event)" title="Rời"><svg class="ico"><use href="#i-hangup"/></svg></button>
-  </div>
-</section>
-
-<!-- Màn hình gọi, bố cục như Discord -->
-<section id="callScreen" class="screen call">
-  <header class="call-top">
-    <button class="round-btn" onclick="minimizeCall()" title="Thu nhỏ"><svg class="ico"><use href="#i-chev-down"/></svg></button>
-    <button class="pill" onclick="copyRoomId()"><span id="topbarRoom">Phòng</span><span class="chev"><svg class="ico"><use href="#i-chev-right"/></svg></span></button>
-    <div class="top-right">
-      <button class="round-btn" id="speakerBtn" onclick="toggleSpeaker()" title="Loa"></button>
-      <button class="round-btn" onclick="toggleChat()" title="Trò chuyện"><svg class="ico"><use href="#i-chat"/></svg></button>
+    <div class="status-pills">
+      <span class="pill" id="pillShizuku" title="Shizuku">
+        <svg class="ico ico-sm"><use href="#i-bolt"/></svg><span>Shizuku</span>
+      </span>
     </div>
   </header>
 
-  <main class="stage">
-    <div class="tiles" id="tiles">
-      <div class="tile" id="selfTile">
-        <img id="callAvatar" class="tile-avatar" src="" alt="">
-        <div class="name-pill">Bạn <span class="mic-state" id="tileMicState"></span></div>
+  <div class="silence hidden" id="silenceBanner">Không có tiếng trong 1 phút</div>
+
+  <!-- ============ TAB ROOM ============ -->
+  <section class="tab active" id="tab-room">
+
+    <!-- Khi chưa vào phòng -->
+    <div id="joinView">
+      <div class="hero">
+        <div class="hero-orb"></div>
+        <h1>Phòng thoại</h1>
+        <p>Tạo phòng mới, nhập mã để vào, hoặc vào nhanh phòng mặc định.</p>
       </div>
-    </div>
-    <div class="timer" id="callTimerText">Time: 0:00</div>
-    <div class="mic-status" id="micStatus"></div>
-  </main>
 
-  <div class="invite" onclick="copyRoomId()">
-    <div><b>Mời người vào phòng</b><small>Chia sẻ mã <span id="inviteRoom">----</span></small></div>
-    <span class="chev"><svg class="ico"><use href="#i-chev-right"/></svg></span>
-  </div>
-
-  <footer class="sheet" id="sheet">
-    <div class="sheet-handle" onclick="toggleSheet()"></div>
-    <div class="controls">
-      <button class="ctrl" id="micBtn" onclick="toggleMic(event)" title="Mic"></button>
-      <button class="ctrl" id="screenBtn" onclick="toggleScreenShare()" title="Chia sẻ màn hình"><svg class="ico"><use href="#i-screen"/></svg></button>
-      <button class="ctrl" onclick="toggleSheet()" title="Thêm"><svg class="ico"><use href="#i-more"/></svg></button>
-      <button class="ctrl hang" onclick="leaveRoom()" title="Rời cuộc gọi"><svg class="ico"><use href="#i-hangup"/></svg></button>
-    </div>
-    <div class="menu">
-      <div class="menu-group">
-        <div class="menu-item">
-          <div><b>Tắt tiếng</b><small>Tắt micro, người khác vẫn thấy bạn trong phòng</small></div>
-          <input type="checkbox" class="switch" id="swMute" onchange="setMicFromSwitch(this)">
+      <div class="card">
+        <label class="field-label" for="roomInput">Mã phòng</label>
+        <input id="roomInput" class="input" type="text" placeholder="Ví dụ: lunaa-123" autocomplete="off" spellcheck="false">
+        <div class="btn-row">
+          <button class="btn btn-ghost" onclick="createRoom()">Tạo phòng</button>
+          <button class="btn btn-primary" onclick="joinRoom()">Tham gia</button>
         </div>
-        <div class="menu-item" onclick="toggleChat()"><span>Trò chuyện</span><span class="chev"><svg class="ico"><use href="#i-chev-right"/></svg></span></div>
-        <div class="menu-item" onclick="copyRoomId()"><span>Mời bạn bè</span><span class="chev"><svg class="ico"><use href="#i-chev-right"/></svg></span></div>
-        <div class="menu-item" onclick="connectShizuku()"><span>Kết nối Shizuku</span><span class="chev"><svg class="ico"><use href="#i-chev-right"/></svg></span></div>
+      </div>
+
+      <button class="quick" onclick="quickJoin()">
+        <span class="quick-ico"><svg class="ico"><use href="#i-bolt"/></svg></span>
+        <span class="quick-txt"><b>Vào Nhanh</b><small id="quickRoomText">gaming-lunaaa-Roblox</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+
+      <button class="recent hidden" id="btnLastRoom" onclick="joinLastRoom()">
+        <span class="recent-txt"><small>Phòng gần nhất</small><b id="lastRoomText"></b></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <!-- Khi đang trong phòng -->
+    <div id="callView" class="hidden">
+      <div class="call-head">
+        <div>
+          <small>Đang trong phòng</small>
+          <b id="callRoom">----</b>
+        </div>
+        <div class="timer" id="callTimerText">0:00</div>
+      </div>
+
+      <div class="stage-card">
+        <div class="tiles" id="tiles">
+          <div class="tile self" id="selfTile">
+            <div class="avatar-ring" id="selfRing"><img id="selfAvatar" alt=""></div>
+            <div class="name-tag">Bạn <span class="mic-dot" id="selfMicDot"></span></div>
+          </div>
+        </div>
+        <div class="mic-status" id="micStatus"></div>
+      </div>
+
+      <div class="call-actions">
+        <button class="round" id="btnMic" onclick="toggleMic()" title="Mic">
+          <svg class="ico"><use href="#i-mic"/></svg>
+        </button>
+        <button class="round" id="btnSpeaker" onclick="toggleSpeaker()" title="Loa">
+          <svg class="ico"><use href="#i-speaker"/></svg>
+        </button>
+        <button class="round" id="btnShare" onclick="toggleScreenShare()" title="Chia sẻ màn hình">
+          <svg class="ico"><use href="#i-screen"/></svg>
+        </button>
+        <button class="round hang" onclick="leaveRoom()" title="Rời phòng">
+          <svg class="ico"><use href="#i-hangup"/></svg>
+        </button>
       </div>
     </div>
-  </footer>
+  </section>
 
-  <!-- Khung trò chuyện -->
-  <div class="chat-panel" id="chatPanel">
+  <!-- ============ TAB CHAT ============ -->
+  <section class="tab" id="tab-chat">
     <div class="chat-head">
-      <b>Trò chuyện</b>
-      <button class="round-btn" onclick="toggleChat()" title="Đóng"><svg class="ico"><use href="#i-close"/></svg></button>
+      <div class="chat-title"><span class="hash">#</span> Local</div>
+      <small id="chatRoomText">Chưa vào phòng</small>
     </div>
-    <div class="chat-list" id="chatList"></div>
-    <div class="chat-input-row">
-      <input id="chatInput" class="input" placeholder="Nhắn trong phòng" autocomplete="off"
-             onkeydown="if(event.key==='Enter')sendChatMessage()">
-      <button class="round-btn send" onclick="sendChatMessage()" title="Gửi"><svg class="ico"><use href="#i-send"/></svg></button>
+    <div class="chat-list" id="chatList">
+      <div class="empty" id="chatEmpty">
+        <svg class="ico ico-lg"><use href="#i-chat"/></svg>
+        <p>Chưa có tin nhắn</p>
+      </div>
     </div>
-  </div>
-</section>
+    <form class="composer" id="composer" onsubmit="sendChatMessage(); return false;">
+      <input id="chatInput" class="input" type="text" placeholder="Nhắn tin trong phòng" autocomplete="off">
+      <button class="send" type="submit" aria-label="Gửi">
+        <svg class="ico"><use href="#i-send"/></svg>
+      </button>
+    </form>
+  </section>
+
+  <!-- ============ TAB MORE ============ -->
+  <section class="tab" id="tab-more">
+    <div class="section">
+      <div class="section-title">Cuộc gọi</div>
+      <button class="row" onclick="toggleScreenShare()">
+        <span class="row-ico"><svg class="ico"><use href="#i-screen"/></svg></span>
+        <span class="row-txt"><b>Chia sẻ màn hình</b><small id="shareState">Tắt</small></span>
+        <span class="switch" id="swShare"></span>
+      </button>
+      <button class="row" onclick="testMic()">
+        <span class="row-ico"><svg class="ico"><use href="#i-pulse"/></svg></span>
+        <span class="row-txt"><b>Kiểm tra micro</b><small>Thử thu âm trước khi vào phòng</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+      <button class="row" onclick="copyRoomId()">
+        <span class="row-ico"><svg class="ico"><use href="#i-copy"/></svg></span>
+        <span class="row-txt"><b>Mời bạn bè</b><small id="inviteText">Chưa có phòng</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Hồ sơ</div>
+      <button class="row" onclick="changeAvatar()">
+        <span class="row-ico avatar-row"><img id="moreAvatar" alt=""></span>
+        <span class="row-txt"><b>Đổi avatar</b><small>Nhấn để chọn avatar mới</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Chất lượng stream</div>
+      <div class="chips">
+        <button class="chip active" onclick="selectPreset('780p', this)">780p · 45fps</button>
+        <button class="chip" onclick="selectPreset('480p', this)">480p · 30–15fps</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Hệ thống</div>
+      <button class="row" onclick="connectShizuku()">
+        <span class="row-ico"><svg class="ico"><use href="#i-bolt"/></svg></span>
+        <span class="row-txt"><b>Kết nối Shizuku</b><small id="shizukuState">Kiểm tra trạng thái</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- Thanh tab dưới -->
+  <nav class="tabbar">
+    <button class="tabbtn active" data-tab="room" onclick="switchTab('room')">
+      <svg class="ico"><use href="#i-room"/></svg><span>Room</span>
+    </button>
+    <button class="tabbtn" data-tab="chat" onclick="switchTab('chat')">
+      <svg class="ico"><use href="#i-chat"/></svg><span>Chat</span><i class="badge hidden" id="chatBadge"></i>
+    </button>
+    <button class="tabbtn" data-tab="more" onclick="switchTab('more')">
+      <svg class="ico"><use href="#i-more"/></svg><span>More</span>
+    </button>
+  </nav>
+</div>
 
 <script src="app.js"></script>
 </body>

@@ -127,12 +127,6 @@
           </button>
           <span>Chat</span>
         </div>
-        <div class="action-item">
-          <button id="btnVideo" class="circle-btn" type="button" aria-label="Phát YouTube">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <span>YouTube</span>
-        </div>
       </div>
     </div>
 
@@ -268,7 +262,6 @@
     $('btnMore').addEventListener('click', toggleMore);
     $('btnShareScreen').addEventListener('click', () => send('toggleShare'));
     $('btnOpenChat').addEventListener('click', () => setChatMode(true));
-    $('btnVideo').addEventListener('click', () => send('openVideo'));
 
     $('chatForm').addEventListener('submit', e => {
       e.preventDefault();

@@ -19,7 +19,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.lunaa.app.overlay.CallPopupManager
-import com.lunaa.app.overlay.VideoPopupManager
 import com.lunaa.app.ScreenShareActivity
 import com.lunaa.app.overlay.FloatingPopupManager
 import com.lunaa.app.signaling.SupabaseSignaling
@@ -49,7 +48,6 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private var popupManager: FloatingPopupManager? = null
     private var callPopup: CallPopupManager? = null
-    private var videoPopup: VideoPopupManager? = null
     private var signaling: SupabaseSignaling? = null
     private var rtcEngine: RtcEngine? = null
     private var audioManager: AudioManager? = null
@@ -138,14 +136,12 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         super.onCreate()
         isRunning = true
         popupManager = FloatingPopupManager(this)
-        videoPopup = VideoPopupManager(this)
         callPopup = CallPopupManager(
             this,
             onDecline = { endCallFromPopup() },
             onShare = { toggleShareFromPopup() },
             onSend = { text -> sendChat(text) },
-            onMic = { setMicState(!micOn) },
-            onVideo = { videoPopup?.show() }
+            onMic = { setMicState(!micOn) }
         )
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notification = createNotification("Lunaa Call", "Đang khởi tạo...")
@@ -171,6 +167,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             ACTION_START_CALL -> {
                 userLeft = false
                 startCall()
+                // Vào từ popup khôi phục: không mở app, chỉ hiện bong bóng cuộc gọi
+                if (i.getBooleanExtra("FROM_OVERLAY", false)) callPopup?.show(currentRoomId)
             }
             ACTION_STOP_CALL -> {
                 userLeft = true
@@ -193,6 +191,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private fun startCall() {
         teardownCall()
+        com.lunaa.app.RecoveryState.markInCall(this, currentRoomId, currentPreset)
+        com.lunaa.app.utils.ShizukuShell.setWatch(this, true)
         myName = "Thành viên " + Build.MODEL.take(10)
         audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
         setSpeaker(true)
@@ -215,7 +215,6 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         handler.removeCallbacks(levelRunnable)
         handler.removeCallbacks(pingRunnable)
         lastSeen.clear()
-        videoPopup?.hide()
         callPopup?.reset()
         signaling?.disconnect()
         signaling = null
@@ -442,8 +441,10 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     }
 
     private fun emitChat(name: String, text: String, self: Boolean) {
+        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+        if (!self) notifyChat(name, text)
         callPopup?.addChat(name, text, self)
-        uiListener?.onChat(JSONObject().put("name", name).put("text", text).put("self", self).toString())
+        uiListener?.onChat(JSONObject().put("name", name).put("text", text).put("self", self).put("time", time).put("room", "Local").toString())
     }
 
     // Không có ai nói quá SILENCE_MS thì báo một lần; có tiếng lại thì tắt cảnh báo
@@ -492,6 +493,26 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private fun pushRemoteVideo(track: VideoTrack?) {
         uiListener?.onRemoteVideo(track)
         callPopup?.setRemoteVideo(track, eglContext)
+    }
+
+    // Thông báo tin nhắn mới: tiêu đề là tên máy, nội dung là tin nhắn
+    private fun notifyChat(name: String, text: String) {
+        val mgr = getSystemService(NotificationManager::class.java) ?: return
+        val channelId = "lunaa_chat"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            mgr.createNotificationChannel(
+                NotificationChannel(channelId, "Tin nhắn trong phòng", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+        val n = NotificationCompat.Builder(this, channelId)
+            .setContentTitle(name)
+            .setContentText(text)
+            .setSubText("#Local ($time)")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setAutoCancel(true)
+            .build()
+        mgr.notify(NOTIFICATION_ID + 3, n)
     }
 
     // ---- Nút trên popup nổi ----
@@ -595,7 +616,6 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         callPopup?.onScreenChanged()
-        videoPopup?.onScreenChanged()
     }
 
     // Ghi lại mức áp lực RAM của hệ thống để biết khi nào app bị thu hồi bộ nhớ

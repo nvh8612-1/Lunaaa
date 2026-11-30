@@ -1,418 +1,357 @@
 // Giao diện <-> Android. AndroidBridge do MainActivity cung cấp qua WebAppBridge.
-const DEFAULT_AVATAR = "https://api.dicebear.com/7.x/avataaars/svg?seed=LunaaDefault";
+const QUICK_ROOM = 'gaming-lunaaa-Roblox';   // đồng bộ với RecoveryState.QUICK_ROOM
+const DEFAULT_AVATAR = 'https://api.dicebear.com/7.x/avataaars/svg?seed=LunaaDefault';
+const SPEAK_THRESHOLD = 0.02;
 
-const ICON = {
-    micOn: '<svg class="ico"><use href="#i-mic"/></svg>',
-    micOff: '<svg class="ico"><use href="#i-mic-off"/></svg>',
-    speakerOn: '<svg class="ico"><use href="#i-speaker"/></svg>',
-    speakerOff: '<svg class="ico"><use href="#i-speaker-off"/></svg>'
+const S = {
+  tab: 'room',
+  inCall: false,
+  room: '',
+  micOn: true,
+  speakerOn: true,
+  screenOn: false,
+  lastRoom: '',
+  silence: false,
+  peers: [],
+  levels: {},
+  timerId: null,
+  seconds: 0,
+  unread: 0,
 };
 
-// Phòng mặc định cho nút Vào Nhanh (đồng bộ với RecoveryState.QUICK_ROOM trong Kotlin)
-const QUICK_ROOM = 'gaming-lunaaa-Roblox';
-let lastRoom = '';
-let currentPreset = '780p';
-let currentRoomId = '';
-let inCall = false;
-let callExpanded = false;
-let micOn = true;
-let speakerOn = true;
-let screenOn = false;
-let callSeconds = 0;
-let timerId = null;
-let peerList = [];
-
-function $(id) { return document.getElementById(id); }
-
-const SPEAK_THRESHOLD = 0.02;
-let micSince = 0;
-let micSignal = false;
-let lastSelf = 0;
-let silenceOn = false;
-
-// Kotlin gọi khi lâu không có ai nói
-function setSilenceState(on) {
-    silenceOn = on;
-}
-
-// Báo trạng thái mic ngay trên màn hình để biết mic có nhận tiếng hay không
-function updateMicStatus(v) {
-    const el = $('micStatus');
-    if (!el) return;
-    if (silenceOn && micOn) {
-        el.textContent = 'Không có tiếng trong 1 phút';
-        return;
-    }
-    if (v > 0.001) micSignal = true;
-    if (!micOn) {
-        el.textContent = 'Mic đang tắt';
-    } else if (micSignal) {
-        el.textContent = 'Mic đang hoạt động';
-    } else if (micSince && Date.now() - micSince > 4000) {
-        el.textContent = 'Chưa nhận tiếng từ micro. Kiểm tra quyền micro của Lunaa trong Cài đặt điện thoại.';
-    } else {
-        el.textContent = 'Đang kiểm tra micro...';
-    }
-}
-
-// Kotlin gọi 4 lần/giây với JSON {"self":0.1,"<peerId>":0.0}
-function onAudioLevels(json) {
-    const lv = JSON.parse(json);
-    lastSelf = lv.self || 0;
-    $('selfTile').classList.toggle('speaking', micOn && (lv.self || 0) > SPEAK_THRESHOLD);
-    document.querySelectorAll('.tile.peer').forEach(t => {
-        t.classList.toggle('speaking', (lv[t.dataset.id] || 0) > SPEAK_THRESHOLD);
-    });
-}
-
-function hasBridge(fn) {
-    return !!(window.AndroidBridge && typeof window.AndroidBridge[fn] === 'function');
-}
-
-function avatarOf(seed) {
-    return `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(seed)}`;
-}
+const $ = id => document.getElementById(id);
+const hasBridge = fn => !!(window.AndroidBridge && typeof window.AndroidBridge[fn] === 'function');
+const call = (fn, ...a) => { if (hasBridge(fn)) { try { window.AndroidBridge[fn](...a); } catch (e) {} } };
+const avatarOf = seed => `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(seed)}`;
+const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 60% 48%)`; };
+const initialOf = name => (name || '?').trim().charAt(0).toUpperCase();
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const visual = v => Math.min(1, Math.max(0, v * 3));
 
 document.addEventListener('DOMContentLoaded', () => {
-    setAvatar(localStorage.getItem('lunaa_avatar') || DEFAULT_AVATAR);
-    renderMic();
-    setSpeakerState(true);
-    renderTiles();
-    refreshViews();
-    // Ô nhập luôn điền sẵn phòng mặc định
-    $('roomInput').value = QUICK_ROOM;
-    $('quickRoomText').textContent = QUICK_ROOM;
-    if (hasBridge('onUiReady')) window.AndroidBridge.onUiReady();
+  $('selfAvatar').src = localStorage.getItem('lunaa_avatar') || DEFAULT_AVATAR;
+  $('moreAvatar').src = $('selfAvatar').src;
+  $('roomInput').value = QUICK_ROOM;
+  $('quickRoomText').textContent = QUICK_ROOM;
+  updateMicUI();
+  updateSpeakerUI();
+  updateShareUI();
+  renderCall();
+  call('onUiReady');
 });
 
-window.addEventListener('resize', () => reportVideoRect());
-
-function setAvatar(url) {
-    $('userAvatar').src = url;
-    $('callAvatar').src = url;
+// ---------- Tab ----------
+function switchTab(name) {
+  S.tab = name;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  if (name === 'chat') {
+    S.unread = 0;
+    updateBadge();
+    setTimeout(() => $('chatList').scrollTop = $('chatList').scrollHeight, 30);
+  }
+  document.querySelector('.composer').classList.toggle('show', name === 'chat');
+  requestAnimationFrame(reportVideoRect);
 }
 
-function changeAvatar() {
-    const seed = Math.random().toString(36).substring(7);
-    const url = avatarOf(seed);
-    setAvatar(url);
-    localStorage.setItem('lunaa_avatar', url);
-    if (hasBridge('updateAvatar')) window.AndroidBridge.updateAvatar(url);
-}
-
-function selectPreset(preset, el) {
-    currentPreset = preset;
-    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-    el.classList.add('active');
-    if (hasBridge('setPreset')) window.AndroidBridge.setPreset(preset);
-}
-
-function testMic() {
-    if (hasBridge('testMic')) window.AndroidBridge.testMic();
-    else alert('Kiểm tra micro chỉ có trên app Android');
-}
-
-// Vào thẳng phòng mặc định
-function quickJoin() {
-    $('roomInput').value = QUICK_ROOM;
-    joinRoom();
-}
-
-// Kotlin gọi với mã phòng đã tham gia gần nhất
-function setLastRoom(room) {
-    lastRoom = room || '';
-    $('lastRoomText').textContent = lastRoom;
-    $('btnLastRoom').classList.toggle('hidden', !lastRoom);
-}
-
-function joinLastRoom() {
-    if (!lastRoom) return;
-    $('roomInput').value = lastRoom;
-    joinRoom();
-}
-
-function generateRoomId() {
-    return 'lunaa-' + Math.random().toString(36).substring(2, 8);
-}
-
-function createRoom() {
-    const input = $('roomInput');
-    const roomId = input.value.trim() || generateRoomId();
-    input.value = roomId;
-    if (hasBridge('createRoom')) window.AndroidBridge.createRoom(roomId, currentPreset);
-    else showCallControls(roomId);
-}
-
-function joinRoom() {
-    const roomId = $('roomInput').value.trim();
-    if (!roomId) {
-        alert('Vui lòng nhập mã phòng!');
-        return;
-    }
-    if (hasBridge('joinRoom')) window.AndroidBridge.joinRoom(roomId, currentPreset);
-    else showCallControls(roomId);
-}
-
-function leaveRoom(e) {
-    if (e) e.stopPropagation();
-    if (hasBridge('leaveRoom')) window.AndroidBridge.leaveRoom();
-    hideCallControls();
-}
-
-// Kotlin quyết định bật/tắt: đang chia sẻ thì dừng, chưa thì mở hộp chọn màn hình
-function toggleScreenShare() {
-    if (hasBridge('toggleScreenShare')) window.AndroidBridge.toggleScreenShare();
-    else alert('Chia sẻ màn hình chỉ có trên app Android');
-}
-
-// Kotlin gọi khi trạng thái chia sẻ đổi
-function setScreenState(on) {
-    screenOn = on;
-    $('screenBtn').classList.toggle('active', on);
-}
-
-function connectShizuku() {
-    if (hasBridge('connectShizuku')) window.AndroidBridge.connectShizuku();
-    else alert('Shizuku chỉ dùng được trên app Android');
-}
-
-function copyRoomId(e) {
-    if (e) e.stopPropagation();
-    if (!currentRoomId) return;
-    try { navigator.clipboard.writeText(currentRoomId); } catch (_) {}
-    alert('Mã phòng: ' + currentRoomId);
-}
-
-// ---- Mic: mở khi vào phòng, người dùng có thể tắt ----
-function toggleMic(e) {
-    if (e) e.stopPropagation();
-    setMic(!micOn);
-}
-
-// Kotlin gọi khi mic đổi từ popup
-function setMicState(on) {
-    micOn = on;
-    renderMic();
-}
-
-function setMicFromSwitch(el) {
-    setMic(!el.checked);
-}
-
-function setMic(on) {
-    micOn = on;
-    renderMic();
-    if (inCall && hasBridge('onMicToggle')) window.AndroidBridge.onMicToggle(on);
-}
-
-function renderMic() {
-    const icon = micOn ? ICON.micOn : ICON.micOff;
-    $('micBtn').innerHTML = icon;
-    $('micBtn').classList.toggle('off', !micOn);
-    $('miniMicBtn').innerHTML = icon;
-    $('tileMicState').innerHTML = icon;
-    $('swMute').checked = !micOn;
-}
-
-// ---- Loa ----
-function toggleSpeaker() {
-    const next = !speakerOn;
-    if (hasBridge('onSpeakerToggle')) window.AndroidBridge.onSpeakerToggle(next);
-    setSpeakerState(next);
-}
-
-// Kotlin gọi lại khi trạng thái loa thay đổi
-function setSpeakerState(on) {
-    speakerOn = on;
-    const btn = $('speakerBtn');
-    btn.innerHTML = on ? ICON.speakerOn : ICON.speakerOff;
-    btn.classList.toggle('speaker-off', !on);
-}
-
-// ---- Người tham gia và ô màn hình chia sẻ ----
-// Kotlin gọi với chuỗi JSON: [{"id":"...","name":"...","sharing":false}]
-function onParticipants(json) {
-    peerList = JSON.parse(json);
-    renderTiles();
-}
-
-function renderTiles() {
-    const wrap = $('tiles');
-    wrap.querySelectorAll('.tile.peer, .tile.screen').forEach(n => n.remove());
-
-    const sharer = peerList.find(p => p.sharing);
-    if (sharer) {
-        const t = document.createElement('div');
-        t.className = 'tile screen';
-        const slot = document.createElement('div');
-        slot.className = 'video-slot';
-        const pill = document.createElement('div');
-        pill.className = 'name-pill';
-        pill.textContent = `${sharer.name} đang chia sẻ màn hình`;
-        const expand = document.createElement('button');
-        expand.className = 'expand-btn';
-        expand.type = 'button';
-        expand.setAttribute('aria-label', 'Phóng to màn hình chia sẻ');
-        expand.innerHTML = '<svg class="ico"><use href="#i-expand"/></svg>';
-        expand.addEventListener('click', e => {
-            e.stopPropagation();
-            toggleScreenFull();
-        });
-        t.append(slot, pill, expand);
-        wrap.prepend(t);
-    }
-
-    peerList.forEach(p => {
-        const tile = document.createElement('div');
-        tile.className = 'tile peer';
-        tile.dataset.id = p.id;
-        const img = document.createElement('img');
-        img.className = 'tile-avatar';
-        img.src = avatarOf(p.id);
-        img.alt = '';
-        const pill = document.createElement('div');
-        pill.className = 'name-pill';
-        pill.textContent = p.name;
-        tile.append(img, pill);
-        wrap.appendChild(tile);
-    });
-
-    wrap.classList.toggle('has-screen', !!sharer);
-    if (!sharer) wrap.classList.remove('screen-full');
-    wrap.classList.toggle('two', !sharer && peerList.length >= 1);
-    requestAnimationFrame(reportVideoRect);
-}
-
-// Phóng to: ô màn hình chia sẻ chiếm toàn bộ khu vực, các ô khác ẩn tạm
-function toggleScreenFull() {
-    $('tiles').classList.toggle('screen-full');
-    requestAnimationFrame(reportVideoRect);
-}
-
-// Báo cho Android vị trí ô video để đặt khung hình đúng chỗ
-function reportVideoRect() {
-    if (!hasBridge('setVideoRect')) return;
-    const slot = document.querySelector('.video-slot');
-    if (!slot || !callExpanded) {
-        window.AndroidBridge.setVideoRect(0, 0, 0, 0);
-        return;
-    }
-    const r = slot.getBoundingClientRect();
-    window.AndroidBridge.setVideoRect(r.left, r.top, r.width, r.height);
-}
-
-// ---- Chat ----
-function toggleChat() {
-    $('chatPanel').classList.toggle('open');
-}
-
-// Kotlin gọi với chuỗi JSON: {"name":"...","text":"...","self":true}
-function onChatMessage(json) {
-    const m = JSON.parse(json);
-    const div = document.createElement('div');
-    div.className = 'msg' + (m.self ? ' me' : '');
-    const who = document.createElement('b');
-    who.textContent = m.name;
-    const txt = document.createElement('div');
-    txt.textContent = m.text;
-    div.append(who, txt);
-    const list = $('chatList');
-    list.appendChild(div);
-    list.scrollTop = list.scrollHeight;
-}
-
-function sendChatMessage() {
-    const input = $('chatInput');
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    if (hasBridge('sendChat')) window.AndroidBridge.sendChat(text);
-}
-
-// ---- Thu nhỏ / mở rộng ----
-function toggleSheet() {
-    $('sheet').classList.toggle('open');
-}
-
-function minimizeCall() {
-    callExpanded = false;
-    refreshViews();
-}
-
-function expandCall() {
-    if (!inCall) return;
-    callExpanded = true;
-    refreshViews();
-}
-
-// Nút Back từ Android: trả true nếu đã xử lý, false để Android thoát
+// Nút Back của Android: trả true nếu đã xử lý
 function handleBack() {
-    if ($('chatPanel').classList.contains('open')) {
-        $('chatPanel').classList.remove('open');
-        return true;
-    }
-    if (callExpanded) {
-        minimizeCall();
-        return true;
-    }
-    return false;
+  if (S.tab !== 'room') { switchTab('room'); return true; }
+  return false;
 }
 
-function refreshViews() {
-    $('callScreen').style.display = callExpanded ? 'flex' : 'none';
-    $('lobby').style.display = callExpanded ? 'none' : 'flex';
-    $('miniCall').style.display = (inCall && !callExpanded) ? 'flex' : 'none';
-    reportVideoRect();
+// ---------- Vào / rời phòng ----------
+function createRoom() {
+  const id = $('roomInput').value.trim() || genRoomId();
+  $('roomInput').value = id;
+  call('createRoom', id, currentPreset());
 }
+function joinRoom() {
+  const id = $('roomInput').value.trim();
+  if (!id) { toast('Nhập mã phòng trước'); $('roomInput').focus(); return; }
+  call('joinRoom', id, currentPreset());
+}
+function quickJoin() {
+  $('roomInput').value = QUICK_ROOM;
+  call('joinRoom', QUICK_ROOM, currentPreset());
+}
+function joinLastRoom() {
+  if (!S.lastRoom) return;
+  $('roomInput').value = S.lastRoom;
+  call('joinRoom', S.lastRoom, currentPreset());
+}
+function leaveRoom() {
+  call('leaveRoom');
+  hideCallControls();
+}
+function genRoomId() { return 'lunaa-' + Math.random().toString(36).substring(2, 8); }
+function currentPreset() { return document.querySelector('.chip.active')?.dataset.preset || '780p'; }
 
 // Kotlin gọi khi vào/tạo phòng thành công
 function showCallControls(roomId) {
-    currentRoomId = roomId;
-    inCall = true;
-    callExpanded = true;
-    $('topbarRoom').textContent = roomId;
-    $('miniRoom').textContent = roomId;
-    $('inviteRoom').textContent = roomId;
-    peerList = [];
-    renderTiles();
-
-    callSeconds = 0;
-    updateTimer();
-    if (timerId) clearInterval(timerId);
-    timerId = setInterval(() => { callSeconds++; updateTimer(); }, 1000);
-
-    micSince = Date.now();
-    micSignal = false;
-    setMic(true);
-    setSpeakerState(true);
-    if (hasBridge('onSpeakerToggle')) window.AndroidBridge.onSpeakerToggle(true);
-    refreshViews();
+  S.inCall = true;
+  S.room = roomId;
+  S.peers = [];
+  S.levels = {};
+  S.seconds = 0;
+  if (S.timerId) clearInterval(S.timerId);
+  S.timerId = setInterval(() => { S.seconds++; renderTimer(); }, 1000);
+  $('chatRoomText').textContent = roomId;
+  $('inviteText').textContent = roomId;
+  $('statusLine').textContent = 'Trong phòng ' + roomId;
+  S.micOn = true;
+  updateMicUI();
+  renderCall();
+  renderTimer();
+  if (S.tab !== 'room') switchTab('room');
 }
 
 // Kotlin gọi khi rời phòng
 function hideCallControls() {
-    inCall = false;
-    callExpanded = false;
-    currentRoomId = '';
-    if (timerId) clearInterval(timerId);
-    timerId = null;
-    peerList = [];
-    renderTiles();
-    setScreenState(false);
-    $('micStatus').textContent = '';
-    micSince = 0;
-    $('sheet').classList.remove('open');
-    $('chatPanel').classList.remove('open');
-    $('chatList').innerHTML = '';
-    $('topbarRoom').textContent = 'Phòng';
-    refreshViews();
+  S.inCall = false;
+  S.room = '';
+  S.peers = [];
+  S.levels = {};
+  if (S.timerId) clearInterval(S.timerId);
+  S.timerId = null;
+  $('statusLine').textContent = 'Chưa vào phòng';
+  $('chatRoomText').textContent = 'Chưa vào phòng';
+  $('inviteText').textContent = 'Chưa có phòng';
+  $('micStatus').textContent = '';
+  setSilenceState(false);
+  renderCall();
 }
 
-function updateTimer() {
-    const m = Math.floor(callSeconds / 60);
-    const s = callSeconds % 60;
-    const t = `${m}:${s < 10 ? '0' : ''}${s}`;
-    $('callTimerText').textContent = 'Time: ' + t;
-    $('miniTime').textContent = t;
-    updateMicStatus(lastSelf);
+// Kotlin gọi với mã phòng gần nhất
+function setLastRoom(room) {
+  S.lastRoom = room || '';
+  $('lastRoomText').textContent = S.lastRoom;
+  $('btnLastRoom').classList.toggle('hidden', !S.lastRoom);
 }
+
+// ---------- Giao diện khi trong phòng ----------
+function renderCall() {
+  $('joinView').classList.toggle('hidden', S.inCall);
+  $('callView').classList.toggle('hidden', !S.inCall);
+  $('callRoom').textContent = S.room || '----';
+  renderTiles();
+  requestAnimationFrame(reportVideoRect);
+}
+
+function renderTimer() {
+  const m = Math.floor(S.seconds / 60), s = S.seconds % 60;
+  $('callTimerText').textContent = `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// Kotlin gọi với JSON [{"id","name","sharing"}]
+function onParticipants(json) {
+  S.peers = JSON.parse(json);
+  renderTiles();
+}
+
+function renderTiles() {
+  const wrap = $('tiles');
+  wrap.querySelectorAll('.tile.peer, .tile.screen').forEach(n => n.remove());
+  const sharer = S.peers.find(p => p.sharing);
+
+  if (sharer) {
+    const t = document.createElement('div');
+    t.className = 'tile screen';
+    t.innerHTML = `<div class="video-slot"></div>
+      <div class="name-tag">${escapeHtml(sharer.name)} đang chia sẻ màn hình</div>
+      <button class="expand" type="button" aria-label="Phóng to"><svg class="ico"><use href="#i-expand"/></svg></button>`;
+    t.querySelector('.expand').addEventListener('click', e => {
+      e.stopPropagation();
+      $('tiles').classList.toggle('screen-full');
+      requestAnimationFrame(reportVideoRect);
+    });
+    wrap.prepend(t);
+  }
+
+  S.peers.forEach(p => {
+    const t = document.createElement('div');
+    t.className = 'tile peer';
+    t.dataset.id = p.id;
+    t.innerHTML = `<div class="avatar-ring"><div class="init" style="background:${colorOf(p.id)}">${escapeHtml(initialOf(p.name))}</div></div>
+      <div class="name-tag">${escapeHtml(p.name)}</div>`;
+    wrap.appendChild(t);
+  });
+
+  const total = S.peers.length + 1;
+  wrap.classList.toggle('has-screen', !!sharer);
+  wrap.classList.toggle('two', !sharer && total >= 2);
+  if (!sharer) wrap.classList.remove('screen-full');
+  applyLevels();
+  requestAnimationFrame(reportVideoRect);
+}
+
+// Kotlin gọi 4 lần mỗi giây: {"self":0.1, "<id>":0.0}
+function onAudioLevels(json) {
+  S.levels = JSON.parse(json);
+  applyLevels();
+}
+
+function applyLevels() {
+  const selfLv = S.levels.self || 0;
+  const selfTile = $('selfTile');
+  selfTile.classList.toggle('speaking', S.micOn && selfLv > SPEAK_THRESHOLD);
+  $('selfRing').style.boxShadow = S.micOn && selfLv > SPEAK_THRESHOLD ? `0 0 0 ${Math.round(visual(selfLv) * 8)}px rgba(61,220,132,.35)` : '';
+  document.querySelectorAll('.tile.peer').forEach(t => {
+    const lv = S.levels[t.dataset.id] || 0;
+    t.classList.toggle('speaking', lv > SPEAK_THRESHOLD);
+  });
+}
+
+// Báo Android vị trí khung chia sẻ để đặt video đúng chỗ
+function reportVideoRect() {
+  if (!hasBridge('setVideoRect')) return;
+  const slot = document.querySelector('.video-slot');
+  if (!slot || !S.inCall || S.tab !== 'room') { call('setVideoRect', 0, 0, 0, 0); return; }
+  const r = slot.getBoundingClientRect();
+  call('setVideoRect', r.left, r.top, r.width, r.height);
+}
+
+// ---------- Mic / loa / chia sẻ ----------
+function toggleMic() {
+  S.micOn = !S.micOn;
+  updateMicUI();
+  call('onMicToggle', S.micOn);
+}
+// Kotlin gọi khi mic đổi từ popup
+function setMicState(on) {
+  S.micOn = on;
+  updateMicUI();
+}
+function updateMicUI() {
+  const b = $('btnMic');
+  b.classList.toggle('off', !S.micOn);
+  b.innerHTML = `<svg class="ico"><use href="#${S.micOn ? 'i-mic' : 'i-mic-off'}"/></svg>`;
+  b.title = S.micOn ? 'Tắt mic' : 'Bật mic';
+  $('selfMicDot').classList.toggle('off', !S.micOn);
+  if (!S.micOn) $('selfTile').classList.remove('speaking');
+  renderMicStatus();
+}
+
+function renderMicStatus() {
+  const el = $('micStatus');
+  if (!S.inCall) { el.textContent = ''; return; }
+  if (!S.micOn) el.textContent = 'Micro đang tắt';
+  else if (S.silence) el.textContent = 'Không có tiếng trong 1 phút';
+  else el.textContent = 'Micro đang bật';
+}
+
+// Kotlin gọi khi lâu không có ai nói
+function setSilenceState(on) {
+  S.silence = on;
+  $('silenceBanner').classList.toggle('hidden', !on);
+  renderMicStatus();
+}
+
+function toggleSpeaker() {
+  S.speakerOn = !S.speakerOn;
+  call('onSpeakerToggle', S.speakerOn);
+  updateSpeakerUI();
+}
+// Kotlin gọi khi trạng thái loa đổi
+function setSpeakerState(on) {
+  S.speakerOn = on;
+  updateSpeakerUI();
+}
+function updateSpeakerUI() {
+  const b = $('btnSpeaker');
+  b.classList.toggle('on', S.speakerOn);
+  b.innerHTML = `<svg class="ico"><use href="#${S.speakerOn ? 'i-speaker' : 'i-speaker-off'}"/></svg>`;
+}
+
+function toggleScreenShare() {
+  call('toggleScreenShare');
+}
+// Kotlin gọi khi trạng thái chia sẻ đổi
+function setScreenState(on) {
+  S.screenOn = on;
+  updateShareUI();
+}
+function updateShareUI() {
+  $('btnShare').classList.toggle('on', S.screenOn);
+  $('swShare').classList.toggle('on', S.screenOn);
+  $('shareState').textContent = S.screenOn ? 'Đang chia sẻ' : 'Tắt';
+}
+
+// ---------- Chat ----------
+// Kotlin gọi với JSON {"name","text","self","time","room"}
+function onChatMessage(json) {
+  const m = JSON.parse(json);
+  $('chatEmpty')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap' + (m.self ? ' me' : '');
+  const bubble = document.createElement('div');
+  bubble.className = 'msg' + (m.self ? ' me' : '');
+  bubble.innerHTML = `${m.self ? '' : `<div class="who">${escapeHtml(m.name)}</div>`}
+    <div class="text">${escapeHtml(m.text)}</div>`;
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = `#${m.room || 'Local'} (${m.time || nowHM()})`;
+  wrap.append(bubble, meta);
+  $('chatList').appendChild(wrap);
+  $('chatList').scrollTop = $('chatList').scrollHeight;
+
+  if (!m.self && S.tab !== 'chat') {
+    S.unread++;
+    updateBadge();
+  }
+}
+
+function sendChatMessage() {
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  call('sendChat', text);
+}
+
+function updateBadge() {
+  const b = $('chatBadge');
+  b.textContent = S.unread > 9 ? '9+' : String(S.unread);
+  b.classList.toggle('hidden', S.unread === 0);
+}
+
+// ---------- Tab More ----------
+function selectPreset(preset, el) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  call('setPreset', preset);
+}
+
+function changeAvatar() {
+  const seed = Math.random().toString(36).substring(7);
+  const url = avatarOf(seed);
+  $('selfAvatar').src = url;
+  $('moreAvatar').src = url;
+  localStorage.setItem('lunaa_avatar', url);
+  call('updateAvatar', url);
+  toast('Đã đổi avatar');
+}
+
+function connectShizuku() { call('connectShizuku'); }
+function testMic() { call('testMic'); }
+
+function copyRoomId() {
+  if (!S.room) { toast('Chưa vào phòng'); return; }
+  try { navigator.clipboard.writeText(S.room); } catch (e) {}
+  toast('Đã sao chép: ' + S.room);
+}
+
+// ---------- Tiện ích ----------
+function toast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:20;padding:10px 16px;border-radius:14px;background:rgba(18,21,29,.95);border:1px solid rgba(255,255,255,.12);font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:pop .25s ease';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1800);
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+window.addEventListener('resize', () => requestAnimationFrame(reportVideoRect));

@@ -135,6 +135,12 @@ class RtcEngine(
 
     fun setMicEnabled(enabled: Boolean) {
         audioTrack.setEnabled(enabled)
+        try {
+            adm.setMicrophoneMute(!enabled)
+        } catch (e: Exception) {
+            DiagLog.write("WebRtcAudio", "Tắt micro lỗi: ${e.message}")
+        }
+        DiagLog.write("WebRtcAudio", "micro ${if (enabled) "bật" else "tắt"}")
     }
 
     // ---- Chia sẻ màn hình ----

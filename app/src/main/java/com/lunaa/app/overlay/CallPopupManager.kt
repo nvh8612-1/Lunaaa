@@ -35,8 +35,7 @@ class CallPopupManager(
     private val onDecline: () -> Unit,
     private val onShare: () -> Unit,
     private val onSend: (String) -> Unit,
-    private val onMic: () -> Unit,
-    private val onVideo: () -> Unit
+    private val onMic: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -488,14 +487,6 @@ class CallPopupManager(
         @JavascriptInterface
         fun toggleShare() {
             post { onShare() }
-        }
-
-        @JavascriptInterface
-        fun openVideo() {
-            post {
-                closeCard()
-                onVideo()
-            }
         }
 
         @JavascriptInterface
