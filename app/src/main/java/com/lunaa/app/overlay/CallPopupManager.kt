@@ -81,6 +81,15 @@ class CallPopupManager(
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+    // Mọi lối vào công khai đều đi qua đây: lỗi được ghi vào log, không làm sập app
+    private fun safe(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            DiagLog.write("Popup", "Lỗi ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
     private fun post(block: () -> Unit) {
         main.post {
             try {
@@ -97,6 +106,10 @@ class CallPopupManager(
     // ---- Vòng đời ----
 
     fun show(roomId: String) {
+        safe { showImpl(roomId) }
+    }
+
+    private fun showImpl(roomId: String) {
         lastRoom = roomId
         if (!Settings.canDrawOverlays(context)) {
             DiagLog.write("Popup", "Chưa có quyền hiển thị trên ứng dụng khác")
@@ -108,12 +121,20 @@ class CallPopupManager(
     }
 
     fun hide() {
+        safe { hideImpl() }
+    }
+
+    private fun hideImpl() {
         active = false
         closeCard()
         removeBubble()
     }
 
     fun reset() {
+        safe { resetImpl() }
+    }
+
+    private fun resetImpl() {
         hide()
         detachVideo()
         try {
@@ -172,6 +193,10 @@ class CallPopupManager(
         private val bars = floatArrayOf(0.30f, 0.62f, 0.42f, 0.72f, 0.34f)
 
         override fun onDraw(canvas: Canvas) {
+            try { drawBubble(canvas) } catch (e: Throwable) { DiagLog.write("Popup", "Vẽ bong bóng lỗi: ${e.message}") }
+        }
+
+        private fun drawBubble(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             val r = minOf(w, h) / 2f - dp(1)
@@ -326,6 +351,10 @@ class CallPopupManager(
     }
 
     fun closeCard() {
+        safe { closeCardImpl() }
+    }
+
+    private fun closeCardImpl() {
         if (!cardOpen) return
         cardOpen = false
         detachVideo()
@@ -353,6 +382,10 @@ class CallPopupManager(
 
     // Xoay màn hình: đặt lại bong bóng, popup và khung hình theo kích thước mới
     fun onScreenChanged() {
+        safe { onScreenChangedImpl() }
+    }
+
+    private fun onScreenChangedImpl() {
         post {
             if (bubbleAdded) snapToEdge()
             if (cardOpen && cardAdded) {
@@ -416,30 +449,54 @@ class CallPopupManager(
     // ---- Trạng thái gửi vào popup ----
 
     fun setSharing(on: Boolean) {
+        safe { setSharingImpl(on) }
+    }
+
+    private fun setSharingImpl(on: Boolean) {
         lastSharing = on
         exec("setSharing($on);")
     }
 
     // Dòng trạng thái nhỏ trên popup, dùng để báo lỗi thao tác
     fun setStatus(msg: String) {
+        safe { setStatusImpl(msg) }
+    }
+
+    private fun setStatusImpl(msg: String) {
         exec("setStatus(${JSONObject.quote(msg)});")
     }
 
     fun setMic(on: Boolean) {
+        safe { setMicImpl(on) }
+    }
+
+    private fun setMicImpl(on: Boolean) {
         lastMic = on
         exec("setMicState($on);")
     }
 
     fun setParticipants(json: String) {
+        safe { setParticipantsImpl(json) }
+    }
+
+    private fun setParticipantsImpl(json: String) {
         lastParticipants = json
         exec("setParticipants(${JSONObject.quote(json)});")
     }
 
     fun setVoice(json: String) {
+        safe { setVoiceImpl(json) }
+    }
+
+    private fun setVoiceImpl(json: String) {
         exec("setVoiceLevels(${JSONObject.quote(json)});")
     }
 
     fun addChat(name: String, text: String, self: Boolean) {
+        safe { addChatImpl(name, text, self) }
+    }
+
+    private fun addChatImpl(name: String, text: String, self: Boolean) {
         val json = JSONObject().put("name", name).put("text", text).put("self", self).toString()
         chatLog.add(json)
         if (chatLog.size > 100) chatLog.removeAt(0)

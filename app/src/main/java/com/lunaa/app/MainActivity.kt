@@ -211,19 +211,39 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     // Đặt video nhận được lên đúng ô trong giao diện
     private fun attachRemoteVideo(track: VideoTrack?) {
         runOnUiThread {
-            remoteTrack?.removeSink(videoView)
-            remoteTrack = track
-            if (track == null) {
-                videoView.visibility = View.GONE
-                return@runOnUiThread
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                if (videoInited) remoteTrack?.removeSink(videoView)
+                remoteTrack = track
+                if (track == null) {
+                    videoView.visibility = View.GONE
+                    return@runOnUiThread
+                }
+                val ctx = LunaaCallService.eglContext ?: return@runOnUiThread
+                if (!videoInited) {
+                    videoView.init(ctx, null)
+                    videoInited = true
+                }
+                track.addSink(videoView)
+                runJs("reportVideoRect();")
+            } catch (e: Throwable) {
+                com.lunaa.app.DiagLog.write("Video", "Khung chia sẻ lỗi: ${e.javaClass.simpleName} ${e.message}")
             }
-            val ctx = LunaaCallService.eglContext ?: return@runOnUiThread
-            if (!videoInited) {
-                videoView.init(ctx, null)
-                videoInited = true
+        }
+    }
+
+    // Dọn khung video của phòng cũ: gỡ kết nối và giải phóng, để phòng mới khởi tạo lại với context mới
+    private fun cleanupVideoNow() {
+        try {
+            if (videoInited) {
+                remoteTrack?.removeSink(videoView)
+                videoView.release()
+                videoInited = false
             }
-            track.addSink(videoView)
-            runJs("reportVideoRect();")
+            remoteTrack = null
+            videoView.visibility = View.GONE
+        } catch (e: Throwable) {
+            com.lunaa.app.DiagLog.write("Video", "Dọn khung lỗi: ${e.javaClass.simpleName} ${e.message}")
         }
     }
 
@@ -279,13 +299,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         currentRoom = ""
         inCall = false
         sharing = false
-        attachRemoteVideo(null)
-        runOnUiThread {
-            if (videoInited) {
-                videoView.release()
-                videoInited = false
-            }
-        }
+        runOnUiThread { cleanupVideoNow() }
         runJs("hideCallControls();")
     }
 
@@ -478,6 +492,14 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     }
 
     override fun onDestroy() {
+        try {
+            if (videoInited) {
+                remoteTrack?.removeSink(videoView)
+                videoView.release()
+                videoInited = false
+            }
+        } catch (_: Throwable) {
+        }
         LunaaCallService.uiListener = null
         webView.stopLoading()
         webView.destroy()

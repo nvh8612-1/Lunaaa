@@ -25,6 +25,11 @@ class RtcEngine(
         fun onRemoteVideo(peerId: String, track: VideoTrack)
     }
 
+    companion object {
+        @Volatile
+        private var factoryInitialized = false
+    }
+
     private val eglBase: EglBase = EglBase.create()
     private val adm: JavaAudioDeviceModule
 
@@ -69,9 +74,14 @@ class RtcEngine(
     )
 
     init {
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions()
-        )
+        synchronized(RtcEngine::class.java) {
+            if (!factoryInitialized) {
+                PeerConnectionFactory.initialize(
+                    PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions()
+                )
+                factoryInitialized = true
+            }
+        }
         // Tự cấu hình thiết bị thu âm. Bật AEC/NS phần cứng làm AudioRecord lỗi trên nhiều máy,
         // khi đó WebRTC không thu được tiếng dù micro vẫn hoạt động.
         adm = JavaAudioDeviceModule.builder(context)

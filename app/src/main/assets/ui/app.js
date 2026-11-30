@@ -179,6 +179,7 @@ function renderTiles() {
 
   const total = S.peers.length + 1;
   wrap.classList.toggle('has-screen', !!sharer);
+  document.querySelector('.stage-card').classList.toggle('sharing', !!sharer);
   wrap.classList.toggle('two', !sharer && total >= 2);
   if (!sharer) wrap.classList.remove('screen-full');
   applyLevels();
