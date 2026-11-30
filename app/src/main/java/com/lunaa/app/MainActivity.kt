@@ -60,6 +60,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (inCall && url?.startsWith("file:///android_asset") == true) {
                         runJs("showCallControls(${JSONObject.quote(currentRoom)});")
+                        // Tải lại tin nhắn đã nhận khi giao diện đang ở nền
+                        LunaaCallService.chatSnapshot().forEach { runJs("onChatMessage(${JSONObject.quote(it)});") }
                     }
                     // Sau khi giao diện tải xong, tự tham gia phòng nếu được mở từ popup khôi phục
                     pendingJoin?.let { (room, preset) ->
@@ -70,6 +72,11 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             }
             addJavascriptInterface(WebAppBridge(this@MainActivity), "AndroidBridge")
             loadUrl("file:///android_asset/ui/index.html")
+        }
+        // Dịch vụ cuộc gọi có thể đang chạy từ trước (vào từ popup): lấy lại trạng thái phòng
+        if (LunaaCallService.isRunning) {
+            inCall = true
+            currentRoom = RecoveryState.read(this).room
         }
         setContentView(FrameLayout(this).apply {
             addView(videoView, FrameLayout.LayoutParams(0, 0))
@@ -328,7 +335,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     }
 
     override fun onSendChat(text: String) {
-        if (!inCall) return
+        com.lunaa.app.DiagLog.write("Chat", "giao diện gửi tin (${text.length} ký tự), inCall=$inCall")
         startService(Intent(this, LunaaCallService::class.java).apply {
             action = LunaaCallService.ACTION_SEND_CHAT
             putExtra("TEXT", text)

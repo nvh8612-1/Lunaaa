@@ -29,6 +29,11 @@ class SupabaseSignaling(
     }
 
     private var webSocket: WebSocket? = null
+
+    // Tin gửi trước khi vào kênh được xếp hàng, vào kênh xong mới gửi
+    @Volatile
+    private var joined = false
+    private val outbox = ArrayList<String>()
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -77,6 +82,20 @@ class SupabaseSignaling(
             override fun onMessage(ws: WebSocket, text: String) {
                 try {
                     val json = JSONObject(text)
+                    if (json.optString("event") == "phx_reply") {
+                        val status = json.optJSONObject("payload")?.optString("status")
+                        if (status == "ok") {
+                            com.lunaa.app.DiagLog.write("Supabase", "Đã vào kênh realtime:$roomId")
+                            synchronized(outbox) {
+                                joined = true
+                                outbox.forEach { webSocket?.send(it) }
+                                outbox.clear()
+                            }
+                        } else {
+                            com.lunaa.app.DiagLog.write("Supabase", "Vào kênh lỗi: $text")
+                        }
+                        return
+                    }
                     if (json.optString("event") != "broadcast") return
                     val envelope = json.optJSONObject("payload") ?: return
                     val name = envelope.optString("event")
@@ -112,7 +131,16 @@ class SupabaseSignaling(
                 JSONObject().put("type", "broadcast").put("event", type).put("payload", inner)
             )
             .put("ref", JSONObject.NULL)
-        webSocket?.send(message.toString())
+        val text = message.toString()
+        synchronized(outbox) {
+            if (joined) {
+                val ok = webSocket?.send(text) ?: false
+                if (!ok) com.lunaa.app.DiagLog.write("Supabase", "Gửi $type thất bại (socket chưa sẵn sàng)")
+            } else {
+                outbox.add(text)
+                com.lunaa.app.DiagLog.write("Supabase", "Xếp hàng $type, chờ vào kênh")
+            }
+        }
     }
 
     fun disconnect() {

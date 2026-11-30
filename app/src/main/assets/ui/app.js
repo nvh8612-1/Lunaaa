@@ -305,6 +305,7 @@ function sendChatMessage() {
   const input = $('chatInput');
   const text = input.value.trim();
   if (!text) return;
+  if (!S.inCall) { toast('Chưa vào phòng, chưa gửi được tin'); return; }
   input.value = '';
   call('sendChat', text);
 }

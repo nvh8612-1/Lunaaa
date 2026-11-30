@@ -215,6 +215,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         handler.removeCallbacks(levelRunnable)
         handler.removeCallbacks(pingRunnable)
         lastSeen.clear()
+        synchronized(chatHistory) { chatHistory.clear() }
         callPopup?.reset()
         signaling?.disconnect()
         signaling = null
@@ -292,7 +293,10 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             "presence" -> onPresence(from, payload)
             "sdp" -> onSdp(from, payload)
             "ice" -> onIce(from, payload)
-            "chat" -> emitChat(payload.optString("name", "Thành viên"), payload.optString("text"), false)
+            "chat" -> {
+                com.lunaa.app.DiagLog.write("Chat", "nhận tin từ $from")
+                emitChat(payload.optString("name", "Thành viên"), payload.optString("text"), false)
+            }
         }
     }
 
@@ -417,6 +421,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         if (signaling == null) {
             com.lunaa.app.DiagLog.write("Chat", "chưa có kết nối tín hiệu, tin không gửi đi được")
         }
+        com.lunaa.app.DiagLog.write("Chat", "gửi tin (${clean.length} ký tự), tín hiệu=${signaling != null}")
         signaling?.send("chat", JSONObject().put("name", myName).put("text", clean))
         emitChat("Bạn", clean, true)
     }
@@ -444,7 +449,12 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
         if (!self) notifyChat(name, text)
         callPopup?.addChat(name, text, self)
-        uiListener?.onChat(JSONObject().put("name", name).put("text", text).put("self", self).put("time", time).put("room", "Local").toString())
+        val msg = JSONObject().put("name", name).put("text", text).put("self", self).put("time", time).put("room", "Local").toString()
+        synchronized(chatHistory) {
+            chatHistory.add(msg)
+            if (chatHistory.size > 200) chatHistory.removeAt(0)
+        }
+        uiListener?.onChat(msg)
     }
 
     // Không có ai nói quá SILENCE_MS thì báo một lần; có tiếng lại thì tắt cảnh báo
@@ -484,7 +494,13 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private fun setMicState(on: Boolean) {
         micOn = on
-        rtcEngine?.setMicEnabled(on)
+        try {
+            rtcEngine?.setMicEnabled(on)
+            com.lunaa.app.DiagLog.write("Mic", "đổi mic: ${if (on) "bật" else "tắt"}, máy đã kết nối=${rtcEngine != null}")
+        } catch (e: Throwable) {
+            com.lunaa.app.DiagLog.write("Mic", "đổi mic lỗi: ${e.javaClass.simpleName} ${e.message}")
+            callPopup?.setStatus("Không đổi được mic")
+        }
         callPopup?.setMic(on)
         uiListener?.onMicState(on)
     }
@@ -518,20 +534,25 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     // ---- Nút trên popup nổi ----
 
     private fun endCallFromPopup() {
+        com.lunaa.app.DiagLog.write("Popup", "Từ chối từ popup: kết thúc cuộc gọi")
+        com.lunaa.app.RecoveryState.clear(this)
+        com.lunaa.app.utils.ShizukuShell.setWatch(this, false)
         uiListener?.onCallEnded()
         userLeft = true
         stopSelf()
     }
 
     private fun toggleShareFromPopup() {
-        if (localSharing) {
-            stopScreenShare()
-        } else {
-            try {
+        try {
+            com.lunaa.app.DiagLog.write("Popup", "Nút chia sẻ: đang ${if (localSharing) "chia sẻ, dừng" else "chưa chia sẻ, mở hộp xin quyền"}")
+            if (localSharing) {
+                stopScreenShare()
+            } else {
                 startActivity(Intent(this, ScreenShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                com.lunaa.app.DiagLog.write("Popup", "Không mở được hộp chia sẻ: ${e.message}")
             }
+        } catch (e: Throwable) {
+            com.lunaa.app.DiagLog.write("Popup", "Chia sẻ lỗi: ${e.javaClass.simpleName} ${e.message}")
+            callPopup?.setStatus("Không chia sẻ được: ${e.message}")
         }
     }
 
@@ -648,6 +669,10 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
         @Volatile
         var uiListener: UiListener? = null
+
+        // Lịch sử chat của phòng hiện tại, để giao diện tải lại khi mở app
+        val chatHistory = ArrayList<String>()
+        fun chatSnapshot(): List<String> = synchronized(chatHistory) { chatHistory.toList() }
 
         // Context EGL để MainActivity hiển thị video nhận được
         @Volatile

@@ -1,279 +1,295 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lunaa Popup</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; overflow-y: auto; background: transparent; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
-    body { padding: 8px; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lunaa</title>
+<style>
+:root {
+  --card: #151823; --card-hi: rgba(255,255,255,.07); --line: rgba(255,255,255,.09);
+  --text: #eef1f7; --muted: #8b93a7; --accent: #6d7bff; --accent2: #b06bff;
+  --green: #3ddc84; --red: #ff5a6a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { background: transparent; color: var(--text); font-family: "Segoe UI", Roboto, system-ui, sans-serif; font-size: 14px; }
+body { padding: 8px; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.hidden { display: none !important; }
+.ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
-    .card {
-      width: 100%; padding: 16px 16px 18px; border-radius: 24px;
-      background: rgba(17,24,39,.96); border: 1px solid rgba(255,255,255,.14);
-      box-shadow: 0 16px 36px rgba(0,0,0,.45); text-align: center;
-    }
-    .top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-    .title { flex: 1; text-align: left; min-width: 0; }
-    .title b { display: block; font-size: 15px; }
-    .title small { display: block; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .icon-btn {
-      width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16);
-      background: rgba(30,41,59,.9); color: #f8fafc; font-size: 18px; line-height: 1; cursor: pointer;
-    }
-    .icon-btn:active { transform: scale(.92); }
+.card {
+  width: 100%; padding: 14px; border-radius: 24px; position: relative; overflow: hidden;
+  background: linear-gradient(170deg, rgba(30,34,52,.97), rgba(14,16,24,.97));
+  border: 1px solid var(--line); box-shadow: 0 18px 44px rgba(0,0,0,.5);
+}
+.card::before {
+  content: ""; position: absolute; top: -60px; right: -40px; width: 160px; height: 160px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(176,107,255,.28), transparent 70%); pointer-events: none;
+}
 
-    .hidden { display: none !important; }
-    .participants { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 16px; }
-    .participant { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; max-width: 76px; }
-    .participant span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 76px; }
-    .empty { font-size: 12px; color: #94a3b8; }
-    .voice-bubble { width: 56px; height: 56px; border-radius: 50%; padding: 3px; border: 2px solid rgba(255,255,255,.4); background: rgba(30,41,59,.9); }
-    .voice-bubble.speaking { border-color: rgba(74,222,128,.95); }
-    .avatar-initial {
-      width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center;
-      color: #fff; font-weight: 700; font-size: 16px; user-select: none;
-    }
+.head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; position: relative; }
+.logo {
+  width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 16px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 16px rgba(109,123,255,.35);
+}
+.head-txt { flex: 1; min-width: 0; }
+.head-txt b { display: block; font-size: 14px; }
+.head-txt small { display: block; color: var(--green); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.close {
+  width: 32px; height: 32px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--card-hi); border: 1px solid var(--line);
+}
 
-    .actions { display: flex; justify-content: center; gap: 18px; }
-    .action-item { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; width: 62px; }
-    .circle-btn {
-      width: 46px; height: 46px; border-radius: 50%; border: none; display: grid; place-items: center;
-      cursor: pointer; background: #334155; color: #f8fafc; transition: transform .14s ease;
-    }
-    .circle-btn:active { transform: scale(.92); }
-    .circle-btn svg { width: 20px; height: 20px; fill: currentColor; }
-    #btnDecline { background: #dc2626; color: #fff; }
-    #btnMic.off { background: #dc2626; color: #fff; }
-    #btnMore.open { background: #5865f2; color: #fff; }
-    #btnShareScreen.sharing { background: #22c55e; color: #052e16; }
+.status {
+  margin-bottom: 10px; padding: 7px 10px; border-radius: 12px; font-size: 12px; color: #ffd0d6;
+  background: rgba(255,90,106,.12); border: 1px solid rgba(255,90,106,.3); position: relative;
+}
 
-    /* Các nút phụ hiện khi bấm Thêm */
-    .more-panel {
-      margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1);
-      display: flex; justify-content: center; gap: 18px;
-    }
+.people { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 6px 0 14px; position: relative; }
+.person { display: flex; flex-direction: column; align-items: center; gap: 5px; max-width: 74px; font-size: 11px; color: #c9cfe0; }
+.person span { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring {
+  width: 52px; height: 52px; border-radius: 50%; padding: 2.5px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); transition: box-shadow .15s ease;
+}
+.ring .init {
+  width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; font-size: 19px; color: #fff; background: #1a1f2c;
+}
+.ring.speak { box-shadow: 0 0 0 3px rgba(61,220,132,.45); }
+.empty { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 0; }
 
-    .chat-panel { display: none; flex-direction: column; gap: 10px; }
-    .chat-panel.open { display: flex; }
-    .chat-messages {
-      height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px;
-      border-radius: 18px; background: rgba(15,23,42,.75); border: 1px solid rgba(255,255,255,.1); text-align: left;
-    }
-    .msg-bubble { max-width: 82%; padding: 8px 12px; border-radius: 16px; font-size: 12px; line-height: 1.35; word-break: break-word; }
-    .msg-peer { align-self: flex-start; background: rgba(30,41,59,.95); color: #e2e8f0; border-bottom-left-radius: 5px; }
-    .msg-self { align-self: flex-end; background: #0068ff; color: #fff; border-bottom-right-radius: 5px; }
-    .msg-name { display: block; font-size: 10px; opacity: .7; margin-bottom: 2px; }
-    .input-bar {
-      display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 999px;
-      background: rgba(30,41,59,.95); border: 1px solid rgba(255,255,255,.14);
-    }
-    #chatInput { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: #f8fafc; font-size: 13px; }
-    #chatInput::placeholder { color: #94a3b8; }
-    #btnSendChat {
-      width: 34px; height: 34px; border-radius: 50%; border: none; background: #0068ff; color: #fff;
-      display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
-    }
-    #btnSendChat svg { width: 16px; height: 16px; fill: currentColor; }
-  </style>
+.actions { display: flex; justify-content: center; align-items: center; gap: 14px; position: relative; }
+.round {
+  width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--card-hi); border: 1px solid var(--line); transition: transform .12s ease, background .2s;
+}
+.round:active { transform: scale(.92); }
+.round.off { background: rgba(255,90,106,.2); border-color: rgba(255,90,106,.45); color: #ffb3bb; }
+.round.hang { background: var(--red); border-color: transparent; width: 56px; height: 56px; box-shadow: 0 8px 20px rgba(255,90,106,.4); }
+.round.on { background: rgba(109,123,255,.3); border-color: rgba(109,123,255,.6); }
+.lbl { font-size: 10px; color: var(--muted); text-align: center; margin-top: 4px; }
+.col { display: flex; flex-direction: column; align-items: center; }
+
+.more {
+  margin-top: 12px; padding: 10px; border-radius: 18px; background: var(--card-hi); border: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; position: relative;
+}
+.mi {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px;
+  font-size: 11px; color: #c9cfe0; background: rgba(255,255,255,.03);
+}
+.mi.on { color: #fff; background: linear-gradient(135deg, rgba(109,123,255,.6), rgba(176,107,255,.5)); }
+
+.chat { display: none; flex-direction: column; gap: 8px; position: relative; }
+.chat.open { display: flex; }
+.chat-title { display: flex; align-items: baseline; gap: 6px; font-weight: 800; font-size: 15px; margin-bottom: 2px; }
+.chat-title .hash { color: var(--accent); }
+.chat-list { height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.msg-wrap { display: flex; flex-direction: column; }
+.msg-wrap.me { align-items: flex-end; }
+.msg {
+  max-width: 88%; padding: 8px 11px; border-radius: 14px; background: var(--card-hi); border: 1px solid var(--line);
+}
+.msg.me { background: linear-gradient(135deg, rgba(109,123,255,.5), rgba(176,107,255,.4)); border-color: transparent; }
+.msg .who { font-size: 11px; font-weight: 700; color: #c7ccff; margin-bottom: 2px; }
+.msg .text { font-size: 13px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+.meta { font-size: 10px; color: var(--muted); margin-top: 3px; }
+.composer {
+  display: flex; gap: 6px; align-items: center; padding: 5px 5px 5px 12px; border-radius: 999px;
+  background: rgba(10,12,18,.8); border: 1px solid var(--line);
+}
+.composer input { flex: 1; min-width: 0; height: 34px; border: 0; outline: none; background: transparent; color: var(--text); font-size: 13px; }
+.composer input::placeholder { color: #5b6378; }
+.send {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+}
+.back-chat { font-size: 11px; color: var(--muted); align-self: flex-start; padding: 2px 0; }
+</style>
 </head>
 <body>
-  <div class="card" id="card">
-    <div class="top">
-      <button id="btnBack" class="icon-btn" type="button" aria-label="Đóng">×</button>
-      <div class="title">
-        <b id="popupTitle">Cuộc gọi thoại</b>
-        <small id="roomLabel"></small>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8M3 3l18 18"/></symbol>
+    <symbol id="i-hangup" viewBox="0 0 24 24"><path d="M3 14q9-9 18 0l-3 3-3-2v-2q-3-1-6 0v2l-3 2z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  </defs>
+</svg>
+
+<div class="card" id="card">
+  <div class="head">
+    <div class="logo">L</div>
+    <div class="head-txt">
+      <b id="title">Cuộc gọi thoại</b>
+      <small id="roomLabel">Đang trong phòng</small>
+    </div>
+    <button class="close" id="btnClose" type="button" aria-label="Thu nhỏ">
+      <svg class="ico"><use href="#i-close"/></svg>
+    </button>
+  </div>
+
+  <div class="status hidden" id="status"></div>
+
+  <div id="menuView">
+    <div class="people" id="people"></div>
+
+    <div class="actions">
+      <div class="col">
+        <button class="round" id="btnMic" type="button" aria-label="Mic"><svg class="ico"><use href="#i-mic"/></svg></button>
+        <div class="lbl" id="micLbl">Mic</div>
+      </div>
+      <div class="col">
+        <button class="round hang" id="btnDecline" type="button" aria-label="Rời phòng"><svg class="ico"><use href="#i-hangup"/></svg></button>
+        <div class="lbl">Rời</div>
+      </div>
+      <div class="col">
+        <button class="round" id="btnMore" type="button" aria-label="Thêm"><svg class="ico"><use href="#i-more"/></svg></button>
+        <div class="lbl">Thêm</div>
       </div>
     </div>
 
-    <div id="callMenu">
-      <div class="participants" id="participants"></div>
-
-      <!-- Menu chính: chỉ Mic, Từ chối, Thêm -->
-      <div class="actions">
-        <div class="action-item">
-          <button id="btnMic" class="circle-btn" type="button" aria-label="Mic">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-          </button>
-          <span id="micLabel">Mic</span>
-        </div>
-        <div class="action-item">
-          <button id="btnDecline" class="circle-btn" type="button" aria-label="Từ chối">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1-.29-.71c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
-          </button>
-          <span>Từ chối</span>
-        </div>
-        <div class="action-item">
-          <button id="btnMore" class="circle-btn" type="button" aria-label="Thêm">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
-          </button>
-          <span>Thêm</span>
-        </div>
-      </div>
-
-      <!-- Các nút phụ -->
-      <div class="more-panel hidden" id="morePanel">
-        <div class="action-item">
-          <button id="btnShareScreen" class="circle-btn" type="button" aria-label="Chia sẻ màn hình">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 18c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6zm8 2-3.5 3.5 1.41 1.41L11 10.83V14h2v-3.17l1.09 1.08 1.41-1.41L12 8z"/></svg>
-          </button>
-          <span id="shareLabel">Chia sẻ màn hình</span>
-        </div>
-        <div class="action-item">
-          <button id="btnOpenChat" class="circle-btn" type="button" aria-label="Chat">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>
-          </button>
-          <span>Chat</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="chat-panel" id="chatPanel">
-      <div class="chat-messages" id="chatMessages"></div>
-      <form class="input-bar" id="chatForm">
-        <input id="chatInput" type="text" placeholder="Nhập tin nhắn..." autocomplete="off" />
-        <button id="btnSendChat" type="submit" aria-label="Gửi">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-        </button>
-      </form>
+    <div class="more hidden" id="morePanel">
+      <button class="mi" id="btnShare" type="button">
+        <svg class="ico"><use href="#i-screen"/></svg><span id="shareLbl">Chia sẻ</span>
+      </button>
+      <button class="mi" id="btnChat" type="button">
+        <svg class="ico"><use href="#i-chat"/></svg><span>Chat</span>
+      </button>
+      <button class="mi" id="btnOpen" type="button">
+        <svg class="ico"><use href="#i-back"/></svg><span>Thu nhỏ</span>
+      </button>
     </div>
   </div>
 
-  <script>
-    const $ = id => document.getElementById(id);
-    const native = window.PopupBridge;
-    const send = (fn, ...args) => {
-      try { if (native && typeof native[fn] === 'function') native[fn](...args); } catch (e) {}
-    };
+  <div class="chat" id="chatView">
+    <div class="back-chat" id="backChat">‹ Quay lại</div>
+    <div class="chat-title"><span class="hash">#</span> Local</div>
+    <div class="chat-list" id="chatList"></div>
+    <form class="composer" id="composer">
+      <input id="chatInput" type="text" placeholder="Nhắn trong phòng" autocomplete="off">
+      <button class="send" type="submit" aria-label="Gửi"><svg class="ico"><use href="#i-send"/></svg></button>
+    </form>
+  </div>
+</div>
 
-    const SPEAK_THRESHOLD = 0.02;
-    let participants = [];
-    let levels = {};
-    let chatMode = false;
+<script>
+const native = window.PopupBridge;
+const send = (fn, ...a) => { try { if (native && typeof native[fn] === 'function') native[fn](...a); } catch (e) {} };
+const $ = id => document.getElementById(id);
+const SPEAK = 0.02;
+let participants = [], levels = {}, chatMode = false, micOn = true, sharing = false;
 
-    const colorOf = id => {
-      let h = 0;
-      for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
-      return `hsl(${h} 55% 42%)`;
-    };
-    const visual = v => Math.min(1, Math.max(0, v * 3));
+const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 60% 48%)`; };
+const initialOf = n => (n || '?').trim().charAt(0).toUpperCase();
+const visual = v => Math.min(1, Math.max(0, v * 3));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
-    function initialEl(id, name) {
-      const el = document.createElement('div');
-      el.className = 'avatar-initial';
-      el.textContent = (name || '?').trim().charAt(0).toUpperCase();
-      el.style.background = colorOf(id);
-      return el;
-    }
+function renderPeople() {
+  const box = $('people');
+  const all = [{ id: 'self', name: 'Bạn' }, ...participants];
+  box.innerHTML = all.map(p => `
+    <div class="person">
+      <div class="ring" data-id="${esc(p.id)}"><div class="init" style="background:${colorOf(p.id)}">${esc(initialOf(p.name))}</div></div>
+      <span>${esc(p.name)}</span>
+    </div>`).join('');
+  if (participants.length === 0) box.insertAdjacentHTML('beforeend', '<div class="empty" style="width:100%">Chưa có ai khác trong phòng</div>');
+  applyLevels();
+  fit();
+}
 
-    function setRing(el, lv) {
-      const ring = Math.round(visual(lv) * 10);
-      el.style.boxShadow = ring > 0 ? `0 0 0 ${ring}px rgba(34,197,94,0.9)` : 'none';
-      el.classList.toggle('speaking', lv > SPEAK_THRESHOLD);
-    }
+function applyLevels() {
+  document.querySelectorAll('.ring[data-id]').forEach(el => {
+    const lv = levels[el.dataset.id] || 0;
+    el.classList.toggle('speak', lv > SPEAK);
+    el.style.boxShadow = lv > SPEAK ? `0 0 0 ${Math.round(visual(lv) * 6) + 2}px rgba(61,220,132,.4)` : '';
+  });
+}
 
-    function applyLevels() {
-      document.querySelectorAll('[data-voice-id]').forEach(el => setRing(el, levels[el.dataset.voiceId] || 0));
-    }
+function fit() {
+  requestAnimationFrame(() => send('setPopupHeight', Math.ceil($('card').getBoundingClientRect().height) + 16));
+}
 
-    function renderParticipants() {
-      const box = $('participants');
-      box.innerHTML = '';
-      [{ id: 'self', name: 'Bạn' }, ...participants].forEach(p => {
-        const wrap = document.createElement('div');
-        wrap.className = 'participant';
-        const bubble = document.createElement('div');
-        bubble.className = 'voice-bubble';
-        bubble.dataset.voiceId = p.id;
-        bubble.appendChild(initialEl(p.id, p.name));
-        const name = document.createElement('span');
-        name.textContent = p.name;
-        wrap.append(bubble, name);
-        box.appendChild(wrap);
-      });
-      if (participants.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'Chưa có ai khác trong phòng';
-        box.appendChild(empty);
-      }
-      applyLevels();
-      requestAnimationFrame(fitWindow);
-    }
+function showMenu() {
+  chatMode = false;
+  $('menuView').classList.remove('hidden');
+  $('chatView').classList.remove('open');
+  $('title').textContent = 'Cuộc gọi thoại';
+  fit();
+}
+function showChat() {
+  chatMode = true;
+  $('menuView').classList.add('hidden');
+  $('chatView').classList.add('open');
+  $('title').textContent = 'Chat';
+  fit();
+  setTimeout(() => $('chatInput').focus(), 60);
+}
 
-    function fitWindow() {
-      send('setPopupHeight', Math.ceil($('card').getBoundingClientRect().height) + 16);
-    }
+// ---- Android gọi vào ----
+function setRoom(id) { $('roomLabel').textContent = id ? `Phòng ${id}` : 'Đang trong phòng'; }
+function setParticipants(json) { participants = JSON.parse(json); renderPeople(); }
+function setVoiceLevels(json) { levels = JSON.parse(json); applyLevels(); }
+function setMicState(on) {
+  micOn = on;
+  const b = $('btnMic');
+  b.classList.toggle('off', !on);
+  b.innerHTML = `<svg class="ico"><use href="#${on ? 'i-mic' : 'i-mic-off'}"/></svg>`;
+  $('micLbl').textContent = on ? 'Mic' : 'Đã tắt';
+}
+function setSharing(on) {
+  sharing = on;
+  $('btnShare').classList.toggle('on', on);
+  $('shareLbl').textContent = on ? 'Dừng' : 'Chia sẻ';
+}
+function setStatus(msg) {
+  const s = $('status');
+  s.textContent = msg || '';
+  s.classList.toggle('hidden', !msg);
+  fit();
+}
+function addChatMessage(json) {
+  const m = JSON.parse(json);
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap' + (m.self ? ' me' : '');
+  wrap.innerHTML = `<div class="msg ${m.self ? 'me' : ''}">
+      ${m.self ? '' : `<div class="who">${esc(m.name)}</div>`}
+      <div class="text">${esc(m.text)}</div>
+    </div>
+    <div class="meta">#Local (${esc(m.time || '')})</div>`;
+  $('chatList').appendChild(wrap);
+  $('chatList').scrollTop = $('chatList').scrollHeight;
+  fit();
+}
 
-    function setChatMode(on) {
-      chatMode = on;
-      $('callMenu').classList.toggle('hidden', on);
-      $('chatPanel').classList.toggle('open', on);
-      $('popupTitle').textContent = on ? 'Chat' : 'Cuộc gọi thoại';
-      requestAnimationFrame(fitWindow);
-      if (on) setTimeout(() => $('chatInput').focus(), 50);
-    }
-
-    function toggleMore() {
-      const hidden = $('morePanel').classList.toggle('hidden');
-      $('btnMore').classList.toggle('open', !hidden);
-      requestAnimationFrame(fitWindow);
-    }
-
-    // ---- Hàm Android gọi vào ----
-    function setRoom(roomId) { $('roomLabel').textContent = roomId ? `Phòng ${roomId}` : ''; }
-    function setParticipants(json) { participants = JSON.parse(json); renderParticipants(); }
-    function setVoiceLevels(json) { levels = JSON.parse(json); applyLevels(); }
-
-    function setSharing(on) {
-      $('btnShareScreen').classList.toggle('sharing', on);
-      $('shareLabel').textContent = on ? 'Dừng chia sẻ' : 'Chia sẻ màn hình';
-    }
-
-    function setMicState(on) {
-      $('btnMic').classList.toggle('off', !on);
-      $('micLabel').textContent = on ? 'Mic' : 'Đã tắt';
-    }
-
-    function addChatMessage(json) {
-      const m = JSON.parse(json);
-      const div = document.createElement('div');
-      div.className = `msg-bubble ${m.self ? 'msg-self' : 'msg-peer'}`;
-      if (!m.self) {
-        const who = document.createElement('span');
-        who.className = 'msg-name';
-        who.textContent = m.name;
-        div.appendChild(who);
-      }
-      const txt = document.createElement('div');
-      txt.textContent = m.text;
-      div.appendChild(txt);
-      $('chatMessages').appendChild(div);
-      $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
-      requestAnimationFrame(fitWindow);
-    }
-
-    // ---- Sự kiện ----
-    $('btnBack').addEventListener('click', () => { if (chatMode) setChatMode(false); else send('close'); });
-    $('btnMic').addEventListener('click', () => send('toggleMic'));
-    $('btnDecline').addEventListener('click', () => send('decline'));
-    $('btnMore').addEventListener('click', toggleMore);
-    $('btnShareScreen').addEventListener('click', () => send('toggleShare'));
-    $('btnOpenChat').addEventListener('click', () => setChatMode(true));
-
-    $('chatForm').addEventListener('submit', e => {
-      e.preventDefault();
-      const text = $('chatInput').value.trim();
-      if (!text) return;
-      $('chatInput').value = '';
-      send('sendChat', text);
-      $('chatInput').focus();
-    });
-
-    window.addEventListener('error', e => send('log', 'JS lỗi: ' + e.message));
-    window.addEventListener('load', () => { renderParticipants(); requestAnimationFrame(fitWindow); });
-  </script>
+// ---- Sự kiện ----
+$('btnClose').addEventListener('click', () => { if (chatMode) showMenu(); else send('close'); });
+$('backChat').addEventListener('click', showMenu);
+$('btnMic').addEventListener('click', () => send('toggleMic'));
+$('btnDecline').addEventListener('click', () => send('decline'));
+$('btnMore').addEventListener('click', () => {
+  const hidden = $('morePanel').classList.toggle('hidden');
+  $('btnMore').classList.toggle('on', !hidden);
+  fit();
+});
+$('btnShare').addEventListener('click', () => send('toggleShare'));
+$('btnChat').addEventListener('click', showChat);
+$('btnOpen').addEventListener('click', () => send('close'));
+$('composer').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('chatInput').value.trim();
+  if (!t) return;
+  $('chatInput').value = '';
+  send('sendChat', t);
+});
+window.addEventListener('error', e => send('log', 'JS lỗi: ' + e.message));
+window.addEventListener('load', () => { renderPeople(); fit(); });
+</script>
 </body>
 </html>

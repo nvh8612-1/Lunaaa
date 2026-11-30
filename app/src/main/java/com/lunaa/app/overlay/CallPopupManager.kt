@@ -420,6 +420,11 @@ class CallPopupManager(
         exec("setSharing($on);")
     }
 
+    // Dòng trạng thái nhỏ trên popup, dùng để báo lỗi thao tác
+    fun setStatus(msg: String) {
+        exec("setStatus(${JSONObject.quote(msg)});")
+    }
+
     fun setMic(on: Boolean) {
         lastMic = on
         exec("setMicState($on);")
