@@ -139,12 +139,13 @@ class CallPopupManager(
         hide()
         detachVideo()
         try {
-            if (cardAdded) webView?.let { wm.removeView(it) }
+            if (cardAdded) root?.let { wm.removeView(it) }
         } catch (_: Exception) {
         }
         cardAdded = false
         webView?.destroy()
         webView = null
+        root = null
         pageReady = false
         unread = 0
         lastRoom = ""
@@ -170,6 +171,12 @@ class CallPopupManager(
             }
             addJavascriptInterface(Bridge(), "PopupBridge")
             loadUrl("file:///android_asset/popup/index.html")
+        }
+        root = android.widget.FrameLayout(context.applicationContext).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(webView, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            ))
         }
     }
 
@@ -309,16 +316,22 @@ class CallPopupManager(
 
     // ---- Popup nhỏ ----
 
-    private fun videoWidthPx(): Int = minOf(dp(330), screenWpx() - dp(16))
-    private fun videoHeightPx(): Int = minOf(videoWidthPx() * 9 / 16, screenHpx() * 35 / 100)
+    private var root: android.widget.FrameLayout? = null
+    private var lastRect = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+
+    private fun landscape(): Boolean = screenWpx() > screenHpx()
+
+    // Hình chia sẻ ngang: cửa sổ rộng hơn, hình bên trái, menu bên phải
+    private fun cardWidthPx(): Int {
+        val wide = landscape() && remoteTrack != null
+        return minOf(dp(if (wide) 680 else 330), screenWpx() - dp(16))
+    }
 
     private fun cardParams(h: Int): WindowManager.LayoutParams {
-        val w = minOf(dp(330), screenWpx() - dp(16))
         val hPx = minOf(dp(h), screenHpx() - dp(24))
-        val topPx = if (videoView != null) dp(20) + videoHeightPx() + dp(10) else dp(60)
-        val yPx = minOf(topPx, screenHpx() - hPx - dp(8)).coerceAtLeast(0)
+        val yPx = minOf(dp(60), screenHpx() - hPx - dp(8)).coerceAtLeast(0)
         return WindowManager.LayoutParams(
-            w, hPx, overlayType(),
+            cardWidthPx(), hPx, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -336,7 +349,7 @@ class CallPopupManager(
         refreshBubble()
         removeBubble()
         attachVideo()
-        val view = webView ?: return
+        val view = root ?: return
         try {
             if (cardAdded) {
                 wm.updateViewLayout(view, cardParams(lastHeightDp))
@@ -347,6 +360,7 @@ class CallPopupManager(
         } catch (e: Exception) {
             DiagLog.write("Popup", "Mở popup lỗi: ${e.message}")
             cardOpen = false
+            detachVideo()
             addBubble()
         }
     }
@@ -359,7 +373,7 @@ class CallPopupManager(
         if (!cardOpen) return
         cardOpen = false
         detachVideo()
-        webView?.let {
+        root?.let {
             if (cardAdded) {
                 try {
                     wm.removeView(it)
@@ -373,7 +387,7 @@ class CallPopupManager(
 
     private fun updateCard() {
         if (!cardOpen || !cardAdded) return
-        val view = webView ?: return
+        val view = root ?: return
         try {
             wm.updateViewLayout(view, cardParams(lastHeightDp))
         } catch (e: Exception) {
@@ -381,22 +395,14 @@ class CallPopupManager(
         }
     }
 
-    // Xoay màn hình: đặt lại bong bóng, popup và khung hình theo kích thước mới
     fun onScreenChanged() {
         safe { onScreenChangedImpl() }
     }
 
     private fun onScreenChangedImpl() {
-        post {
-            if (bubbleAdded) snapToEdge()
-            if (cardOpen && cardAdded) {
-                if (videoView != null) attachVideo()
-                updateCard()
-            }
-        }
+        if (bubbleAdded) snapToEdge()
+        if (cardOpen && cardAdded) updateCard()
     }
-
-    // ---- Video người khác chia sẻ ----
 
     fun setRemoteVideo(track: VideoTrack?, egl: EglBase.Context?) {
         post {
@@ -407,29 +413,34 @@ class CallPopupManager(
         }
     }
 
+    // Vị trí ô hình chia sẻ do giao diện popup báo (đơn vị dp trong cửa sổ)
+    fun setVideoRect(x: Double, y: Double, w: Double, h: Double) {
+        post {
+            lastRect = doubleArrayOf(x, y, w, h)
+            placeVideo()
+        }
+    }
+
     private fun attachVideo() {
+        val track = remoteTrack
+        val egl = eglCtx
+        val r = root
+        if (track == null || egl == null || r == null || !cardOpen) {
+            detachVideo()
+            return
+        }
+        if (videoView != null && videoSink === track) return
         detachVideo()
-        val track = remoteTrack ?: return
-        val egl = eglCtx ?: return
-        if (!Settings.canDrawOverlays(context)) return
         val v = SurfaceViewRenderer(context)
         v.init(egl, null)
         v.setEnableHardwareScaler(true)
         v.setMirror(false)
         track.addSink(v)
-        wm.addView(
-            v,
-            WindowManager.LayoutParams(
-                videoWidthPx(), videoHeightPx(), overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dp(20)
-            }
-        )
+        r.addView(v, 0, android.widget.FrameLayout.LayoutParams(0, 0))  // đặt dưới WebView
+        v.visibility = View.GONE
         videoView = v
         videoSink = track
+        placeVideo()
     }
 
     private fun detachVideo() {
@@ -441,13 +452,31 @@ class CallPopupManager(
         }
         videoSink = null
         try {
-            wm.removeView(v)
+            root?.removeView(v)
         } catch (_: Exception) {
         }
-        v.release()
+        try {
+            v.release()
+        } catch (_: Exception) {
+        }
     }
 
-    // ---- Trạng thái gửi vào popup ----
+    private fun placeVideo() {
+        val v = videoView ?: return
+        val x = lastRect[0]
+        val y = lastRect[1]
+        val w = lastRect[2]
+        val h = lastRect[3]
+        if (w <= 0 || h <= 0) {
+            v.visibility = View.GONE
+            return
+        }
+        val lp = android.widget.FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt())
+        lp.leftMargin = (x * density).toInt()
+        lp.topMargin = (y * density).toInt()
+        v.layoutParams = lp
+        v.visibility = View.VISIBLE
+    }
 
     fun setSharing(on: Boolean) {
         safe { setSharingImpl(on) }
@@ -536,6 +565,11 @@ class CallPopupManager(
                 lastHeightDp = h.coerceIn(200, (screenHpx() / density).toInt() - 100)
                 updateCard()
             }
+        }
+
+        @JavascriptInterface
+        fun setVideoRect(x: Double, y: Double, w: Double, h: Double) {
+            this@CallPopupManager.setVideoRect(x, y, w, h)
         }
 
         @JavascriptInterface
