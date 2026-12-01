@@ -253,7 +253,7 @@ body.fs .topbar, body.fs .silence, body.fs .tabbar, body.fs .call-head,
 body.fs .call-actions, body.fs .mic-status, body.fs .tile:not(.screen) { display: none !important; }
 body.fs .fs-back { display: flex; }
 body.fs #tab-room { padding: 0; }
-body.fs .stage-card { position: fixed; inset: 0; z-index: 50; min-height: 0; border-radius: 0; padding: 0; background: #000; border: 0; }
+body.fs .stage-card { position: fixed; inset: 0; z-index: 50; min-height: 0; border-radius: 0; padding: 0; background: transparent; border: 0; }
 body.fs .tiles { height: 100%; grid-auto-rows: 100%; }
 body.fs .tiles.has-screen .tile.screen { position: absolute; inset: 0; min-height: 0; border-radius: 0; grid-row: auto; }
 body.fs .video-slot { position: absolute; inset: 0; }
