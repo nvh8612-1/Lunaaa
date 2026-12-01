@@ -49,7 +49,8 @@ class RejoinPopupManager(private val context: Context) {
     }
 
     fun show(room: String, preset: String) {
-        if (bubble != null) return
+        if (bubble?.isAttachedToWindow == true) return
+        bubble = null
         if (!Settings.canDrawOverlays(context)) {
             DiagLog.write("Rejoin", "Chưa có quyền hiển thị trên ứng dụng khác")
             return
@@ -217,13 +218,19 @@ class RejoinPopupManager(private val context: Context) {
         } catch (e: Exception) {
             DiagLog.write("Rejoin", "Không vào được phòng: ${e.message}")
         }
-        removeAll()
+        dismissAll()
     }
 
     private fun decline() {
         RecoveryState.clear(context)
         ShizukuShell.setWatch(context.applicationContext, false)
+        dismissAll()
+    }
+
+    // Đóng hẳn: gỡ bong bóng và dừng dịch vụ giữ bong bóng
+    fun dismissAll() {
         removeAll()
+        context.stopService(Intent(context, com.lunaa.app.service.RejoinService::class.java))
     }
 
     private fun removeAll() {

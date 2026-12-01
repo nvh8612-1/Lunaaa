@@ -20,6 +20,6 @@ class RejoinReceiver : BroadcastReceiver() {
             return
         }
         DiagLog.write("Rejoin", "Hiện popup khôi phục phòng ${st.room}")
-        RejoinPopupManager(context).show(st.room, st.preset)
+        com.lunaa.app.service.RejoinService.start(context)
     }
 }
