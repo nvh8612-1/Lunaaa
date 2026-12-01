@@ -230,6 +230,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         sharingPeers.clear()
         localSharing = false
         emitParticipants()
+        sharingState = false
         uiListener?.onScreenShare(false)
         pushRemoteVideo(null)
         audioManager?.mode = AudioManager.MODE_NORMAL
@@ -252,6 +253,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             engine.startScreenShare(data, 1280, 720)
             localSharing = true
             signaling?.send("presence", JSONObject().put("action", "screen").put("on", true))
+            sharingState = true
             uiListener?.onScreenShare(true)
             callPopup?.setSharing(true)
         } catch (e: Exception) {
@@ -264,6 +266,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         rtcEngine?.stopScreenShare()
         localSharing = false
         signaling?.send("presence", JSONObject().put("action", "screen").put("on", false))
+        sharingState = false
         uiListener?.onScreenShare(false)
         callPopup?.setSharing(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -450,6 +453,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             )
         }
         callPopup?.setParticipants(arr.toString())
+        peersJson = arr.toString()
         uiListener?.onParticipants(arr.toString())
     }
 
@@ -564,6 +568,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private fun setMicState(on: Boolean) {
         micOn = on
+        micState = on
         try {
             rtcEngine?.setMicEnabled(on)
             com.lunaa.app.DiagLog.write("Mic", "đổi mic: ${if (on) "bật" else "tắt"}, máy đã kết nối=${rtcEngine != null}")
@@ -768,6 +773,16 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         const val ACTION_BUBBLE_SHOW = "ACTION_BUBBLE_SHOW"
         const val ACTION_BUBBLE_HIDE = "ACTION_BUBBLE_HIDE"
         const val ACTION_PEER_VOLUME = "ACTION_PEER_VOLUME"
+
+        // Trạng thái hiện tại, để giao diện phục hồi khi được tải lại
+        @Volatile
+        var peersJson = "[]"
+
+        @Volatile
+        var micState = true
+
+        @Volatile
+        var sharingState = false
 
         private const val NOTIFICATION_ID = 1001
         private const val SILENCE_MS = 60_000L

@@ -28,8 +28,11 @@ class RejoinPopupManager(private val context: Context) {
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
 
-    private var bubble: View? = null
-    private var card: View? = null
+    companion object {
+        // Dùng chung: mỗi lần RejoinReceiver chạy đều tạo một đối tượng mới, nên trạng thái phải nằm ở đây
+        private var bubble: View? = null
+        private var card: View? = null
+    }
     private var room = ""
     private var preset = "780p"
 

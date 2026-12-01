@@ -5,6 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
@@ -58,7 +62,8 @@ class RecordingService : Service() {
             var w = (dm.widthPixels.toLong() * h / dm.heightPixels).toInt()
             w -= w % 2
 
-            val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: filesDir
+            // Ghi tạm trong bộ nhớ riêng của app, khi dừng sẽ chép vào thư viện
+            val dir = cacheDir
             dir.mkdirs()
             val f = File(dir, "Lunaa_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
             file = f
@@ -101,11 +106,47 @@ class RecordingService : Service() {
             DiagLog.write("Quay", "dừng lỗi (video quá ngắn?): ${e.message}")
         }
         cleanup()
-        val name = file?.name ?: ""
-        DiagLog.write("Quay", "dừng, file $name")
-        report(false, if (was) "Đã lưu: $name" else "")
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        val src = file
+        val handler = Handler(Looper.getMainLooper())
+        // Chép vào thư viện ở luồng nền, rồi mới dừng dịch vụ
+        Thread {
+            val msg = try {
+                if (src == null || !src.exists()) "Không có video để lưu"
+                else if (publishToGallery(src) != null) "Đã lưu vào Video: ${src.name}"
+                else "Không lưu được video"
+            } catch (e: Throwable) {
+                "Không lưu được video: ${e.message}"
+            }
+            DiagLog.write("Quay", msg)
+            handler.post {
+                if (was) report(false, msg)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }.start()
+    }
+
+    // Chép file tạm vào Movies/Lunaa để hiện trong mục Video của hệ thống
+    private fun publishToGallery(src: File): android.net.Uri? {
+        val resolver = contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, src.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Lunaa")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        resolver.openOutputStream(uri)?.use { out ->
+            src.inputStream().use { it.copyTo(out) }
+        } ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            resolver.update(uri, done, null, null)
+        }
+        src.delete()
+        return uri
     }
 
     private fun cleanup() {

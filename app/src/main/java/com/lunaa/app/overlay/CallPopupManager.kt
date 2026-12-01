@@ -512,9 +512,11 @@ class CallPopupManager(
         }
     }
 
+    // Dịch vụ gọi popup từ luồng tín hiệu Supabase: luôn chuyển về luồng chính trước khi đụng WebView
     private fun exec(js: String) {
-        if (!pageReady) return
-        webView?.evaluateJavascript(js, null)
+        main.post {
+            if (pageReady) webView?.evaluateJavascript(js, null)
+        }
     }
 
     private fun replay() {

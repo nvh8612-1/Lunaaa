@@ -22,7 +22,6 @@ html, body {
 body::before {
   content: ""; position: fixed; inset: -20% -20% auto -20%; height: 60%; z-index: 0; pointer-events: none;
   background: radial-gradient(closest-side, rgba(109,123,255,.22), transparent 70%);
-  filter: blur(20px);
 }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 img { display: block; }
@@ -64,7 +63,7 @@ img { display: block; }
 .tabbar {
   position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-bot)); z-index: 5;
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px;
-  background: rgba(18,21,29,.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  background: rgba(18,21,29,.82);
   border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 14px 40px rgba(0,0,0,.45);
 }
 .tabbtn {
@@ -82,15 +81,14 @@ img { display: block; }
 .hero { padding: 14px 4px 18px; position: relative; }
 .hero-orb {
   position: absolute; right: -10px; top: -6px; width: 120px; height: 120px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, rgba(176,107,255,.5), rgba(109,123,255,.12) 70%);
-  filter: blur(4px); pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, rgba(176,107,255,.5), rgba(109,123,255,.12) 70%); pointer-events: none;
 }
 .hero h1 { font-size: 26px; font-weight: 800; letter-spacing: -.3px; position: relative; }
 .hero p { color: var(--muted); font-size: 13px; margin-top: 6px; line-height: 1.45; max-width: 290px; position: relative; }
 
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 16px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  padding: 16px;
 }
 .field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .input {
@@ -196,7 +194,7 @@ img { display: block; }
 .composer {
   position: fixed; left: 12px; right: 12px; bottom: calc(92px + var(--safe-bot)); z-index: 4;
   display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 22px;
-  background: rgba(18,21,29,.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line);
+  background: rgba(18,21,29,.88); border: 1px solid var(--line);
 }
 .composer .input { height: 42px; border-radius: 16px; background: rgba(255,255,255,.04); }
 .send {
@@ -243,3 +241,19 @@ img { display: block; }
 
 /* Thanh chỉnh âm lượng từng người */
 .tile .vol { position: absolute; left: 12px; right: 12px; bottom: 40px; width: calc(100% - 24px); accent-color: #6d7bff; }
+
+/* Nút thoát toàn màn hình chia sẻ */
+.fs-back {
+  display: none; position: fixed; top: calc(10px + var(--safe-top)); left: 12px; z-index: 60;
+  width: 40px; height: 40px; border-radius: 14px; background: rgba(0,0,0,.6); color: #fff;
+  align-items: center; justify-content: center; font-size: 24px; line-height: 1;
+}
+/* Toàn màn hình: chỉ còn ô chia sẻ, phủ kín màn hình */
+body.fs .topbar, body.fs .silence, body.fs .tabbar, body.fs .call-head,
+body.fs .call-actions, body.fs .mic-status, body.fs .tile:not(.screen) { display: none !important; }
+body.fs .fs-back { display: flex; }
+body.fs #tab-room { padding: 0; }
+body.fs .stage-card { position: fixed; inset: 0; z-index: 50; min-height: 0; border-radius: 0; padding: 0; background: #000; border: 0; }
+body.fs .tiles { height: 100%; grid-auto-rows: 100%; }
+body.fs .tiles.has-screen .tile.screen { position: absolute; inset: 0; min-height: 0; border-radius: 0; grid-row: auto; }
+body.fs .video-slot { position: absolute; inset: 0; }

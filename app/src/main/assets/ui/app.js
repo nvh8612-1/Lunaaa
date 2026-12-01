@@ -58,6 +58,7 @@ function switchTab(name) {
 
 // Nút Back của Android: trả true nếu đã xử lý
 function handleBack() {
+  if (document.body.classList.contains('fs')) { toggleFullscreenShare(); return true; }
   if (S.tab !== 'room') { switchTab('room'); return true; }
   return false;
 }
@@ -164,8 +165,7 @@ function renderTiles() {
       <button class="expand" type="button" aria-label="Phóng to"><svg class="ico"><use href="#i-expand"/></svg></button>`;
     t.querySelector('.expand').addEventListener('click', e => {
       e.stopPropagation();
-      $('tiles').classList.toggle('screen-full');
-      requestAnimationFrame(reportVideoRect);
+      toggleFullscreenShare();
     });
     wrap.prepend(t);
   }
@@ -282,6 +282,13 @@ function updateSpeakerUI() {
 function toggleScreenShare() {
   call('toggleScreenShare');
 }
+// Toàn màn hình: ô chia sẻ phủ kín màn hình, nút < để thoát
+function toggleFullscreenShare() {
+  document.body.classList.toggle('fs');
+  requestAnimationFrame(reportVideoRect);
+  setTimeout(reportVideoRect, 120);
+}
+
 // Kotlin gọi khi trạng thái chia sẻ đổi
 function setScreenState(on) {
   S.screenOn = on;

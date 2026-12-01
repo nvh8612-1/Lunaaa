@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
                         runJs("showCallControls(${JSONObject.quote(currentRoom)});")
                         // Tải lại tin nhắn đã nhận khi giao diện đang ở nền
                         LunaaCallService.chatSnapshot().forEach { runJs("onChatMessage(${JSONObject.quote(it)});") }
+                        runJs("onParticipants(${JSONObject.quote(LunaaCallService.peersJson)});")
+                        runJs("setMicState(${LunaaCallService.micState});")
+                        runJs("setScreenState(${LunaaCallService.sharingState});")
                     }
                     // Sau khi giao diện tải xong, tự tham gia phòng nếu được mở từ popup khôi phục
                     pendingJoin?.let { (room, preset) ->
