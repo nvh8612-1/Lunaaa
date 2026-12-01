@@ -19,6 +19,8 @@ class WebAppBridge(private val callback: BridgeCallback) {
         fun onVideoRect(x: Double, y: Double, w: Double, h: Double)
         fun onTestMic()
         fun onSendLocal(text: String)
+        fun onPeerVolume(peer: String, vol: Double)
+        fun onStrongNoise(on: Boolean)
     }
 
     @JavascriptInterface
@@ -62,4 +64,10 @@ class WebAppBridge(private val callback: BridgeCallback) {
 
     @JavascriptInterface
     fun sendLocal(text: String) { callback.onSendLocal(text) }
+
+    @JavascriptInterface
+    fun setPeerVolume(peer: String, vol: Double) { callback.onPeerVolume(peer, vol) }
+
+    @JavascriptInterface
+    fun setStrongNoise(on: Boolean) { callback.onStrongNoise(on) }
 }

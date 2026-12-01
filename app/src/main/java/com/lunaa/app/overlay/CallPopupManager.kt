@@ -35,7 +35,8 @@ class CallPopupManager(
     private val onDecline: () -> Unit,
     private val onShare: () -> Unit,
     private val onSend: (String) -> Unit,
-    private val onMic: () -> Unit
+    private val onMic: () -> Unit,
+    private val onRecord: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -466,6 +467,10 @@ class CallPopupManager(
         exec("setStatus(${JSONObject.quote(msg)});")
     }
 
+    fun setRecording(on: Boolean, msg: String) {
+        exec("setRecording($on, ${JSONObject.quote(msg)});")
+    }
+
     fun setMic(on: Boolean) {
         safe { setMicImpl(on) }
     }
@@ -534,6 +539,11 @@ class CallPopupManager(
         @JavascriptInterface
         fun close() {
             post { closeCard() }
+        }
+
+        @JavascriptInterface
+        fun toggleRecord() {
+            post { onRecord() }
         }
 
         @JavascriptInterface

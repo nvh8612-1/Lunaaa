@@ -141,7 +141,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             onDecline = { endCallFromPopup() },
             onShare = { toggleShareFromPopup() },
             onSend = { text -> sendChat(text) },
-            onMic = { setMicState(!micOn) }
+            onMic = { setMicState(!micOn) },
+            onRecord = { toggleRecordFromPopup() }
         )
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notification = createNotification("Lunaa Call", "Đang khởi tạo...")
@@ -185,6 +186,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 callPopup?.setSharing(localSharing)
             }
             ACTION_BUBBLE_HIDE -> callPopup?.hide()
+            ACTION_PEER_VOLUME -> rtcEngine?.setPeerVolume(i.getStringExtra("PEER") ?: "", i.getDoubleExtra("VOL", 1.0))
         }
         return START_STICKY
     }
@@ -203,6 +205,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         lastSoundAt = SystemClock.elapsedRealtime()
         silenceAlerted = false
         engine.ensureSelfMeter()
+        registerNetwork()
         handler.removeCallbacks(pingRunnable)
         handler.postDelayed(pingRunnable, PING_MS)
         handler.removeCallbacks(levelRunnable)
@@ -212,6 +215,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     }
 
     private fun teardownCall() {
+        unregisterNetwork()
         handler.removeCallbacks(levelRunnable)
         handler.removeCallbacks(pingRunnable)
         lastSeen.clear()
@@ -402,10 +406,14 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     }
 
     override fun onPeerStateChanged(peerId: String, state: PeerConnection.PeerConnectionState) {
-        if (state == PeerConnection.PeerConnectionState.FAILED ||
-            state == PeerConnection.PeerConnectionState.CLOSED
-        ) {
-            rtcEngine?.removePeer(peerId)
+        val me = signaling?.selfId ?: return
+        when (state) {
+            PeerConnection.PeerConnectionState.FAILED -> {
+                com.lunaa.app.DiagLog.write("Mạng", "Kết nối với $peerId lỗi, thử lại ICE")
+                if (me < peerId) rtcEngine?.createOffer(peerId, true)
+            }
+            PeerConnection.PeerConnectionState.CLOSED -> rtcEngine?.removePeer(peerId)
+            else -> {}
         }
     }
 
@@ -492,6 +500,68 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         mgr.notify(NOTIFICATION_ID + 2, n)
     }
 
+    // Nút Quay trên popup: đang quay thì dừng, chưa thì xin quyền rồi bắt đầu
+    private fun toggleRecordFromPopup() {
+        com.lunaa.app.service.RecordingService.listener = { on, msg ->
+            callPopup?.setRecording(on, msg)
+        }
+        if (com.lunaa.app.service.RecordingService.isRecording) {
+            startService(Intent(this, com.lunaa.app.service.RecordingService::class.java).apply {
+                action = com.lunaa.app.service.RecordingService.ACTION_STOP
+            })
+            return
+        }
+        try {
+            startActivity(
+                Intent(this, ScreenShareActivity::class.java).putExtra("PURPOSE", "record").addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            )
+        } catch (e: Throwable) {
+            callPopup?.setRecording(false, "Không mở được quyền quay")
+        }
+    }
+
+    // Theo dõi mạng: đổi Wi-Fi/4G thì yêu cầu kết nối lại ICE với mọi người
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+    private var netFirst = true
+
+    private fun registerNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        netFirst = true
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                if (netFirst) {
+                    netFirst = false
+                    return
+                }
+                handler.post { reconnectPeers() }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            netCb = cb
+        } catch (e: Exception) {
+            com.lunaa.app.DiagLog.write("Mạng", "Không theo dõi được mạng: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetwork() {
+        val cb = netCb ?: return
+        netCb = null
+        try {
+            getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
+        }
+    }
+
+    // Bên có mã nhỏ hơn là bên tạo offer, nên chỉ bên đó khởi động lại ICE
+    private fun reconnectPeers() {
+        val me = signaling?.selfId ?: return
+        com.lunaa.app.DiagLog.write("Mạng", "Đổi mạng, kết nối lại ${peers.size} người")
+        peers.keys.toList().forEach { id -> if (me < id) rtcEngine?.createOffer(id, true) }
+    }
+
     private fun setMicState(on: Boolean) {
         micOn = on
         try {
@@ -562,17 +632,20 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     // ---- Thông báo ----
 
+    // Thông báo đang chạy của cuộc gọi (dòng Time): im lặng, không rung, không bật lên màn hình
     private fun createNotification(title: String, message: String): Notification {
-        val channelId = "lunaa_call_channel_priority"
+        val channelId = "lunaa_call_silent"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Lunaa Priority Call Service",
-                NotificationManager.IMPORTANCE_HIGH
+                "Trạng thái cuộc gọi",
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Lunaa Call ongoing with DND bypass"
-                enableVibration(true)
+                description = "Hiện thời gian cuộc gọi, không gây gián đoạn"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             }
             manager?.createNotificationChannel(channel)
         }
@@ -580,9 +653,12 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             .setContentTitle(title)
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .setShowWhen(false)
             .build()
     }
 
@@ -691,6 +767,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         const val ACTION_SEND_CHAT = "ACTION_SEND_CHAT"
         const val ACTION_BUBBLE_SHOW = "ACTION_BUBBLE_SHOW"
         const val ACTION_BUBBLE_HIDE = "ACTION_BUBBLE_HIDE"
+        const val ACTION_PEER_VOLUME = "ACTION_PEER_VOLUME"
 
         private const val NOTIFICATION_ID = 1001
         private const val SILENCE_MS = 60_000L

@@ -13,7 +13,7 @@ object RecoveryState {
     private const val PREFS = "lunaa_state"
     private const val REQ_REJOIN = 77
     private const val REQ_WATCHDOG = 78
-    private const val WATCHDOG_MS = 60_000L
+    private const val WATCHDOG_MS = 15_000L
 
     data class State(val inCall: Boolean, val room: String, val preset: String)
 
@@ -69,12 +69,8 @@ object RecoveryState {
     // Kiểm tra định kỳ trong lúc gọi: nếu hệ thống dừng app khi đang mở, popup khôi phục vẫn hiện
     fun startWatchdog(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.setInexactRepeating(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + WATCHDOG_MS,
-            WATCHDOG_MS,
-            watchdogIntent(context)
-        )
+        // Hẹn một lần rồi tự hẹn lại trong RejoinReceiver, để khoảng cách ngắn 15 giây
+        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + WATCHDOG_MS, watchdogIntent(context))
     }
 
     fun stopWatchdog(context: Context) {

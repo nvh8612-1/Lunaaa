@@ -240,3 +240,6 @@ img { display: block; }
 .tiles.screen-full > .tile:not(.screen) { display: none; }
 .tiles.screen-full { grid-template-columns: 1fr; }
 .tiles.screen-full .tile.screen { grid-row: 1 / -1; min-height: 60vh; }
+
+/* Thanh chỉnh âm lượng từng người */
+.tile .vol { position: absolute; left: 12px; right: 12px; bottom: 40px; width: calc(100% - 24px); accent-color: #6d7bff; }

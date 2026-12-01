@@ -15,7 +15,10 @@ class RejoinReceiver : BroadcastReceiver() {
             return
         }
         // Dịch vụ cuộc gọi vẫn đang chạy thì không cần khôi phục
-        if (LunaaCallService.isRunning) return
+        if (LunaaCallService.isRunning) {
+            RecoveryState.startWatchdog(context)
+            return
+        }
         DiagLog.write("Rejoin", "Hiện popup khôi phục phòng ${st.room}")
         RejoinPopupManager(context).show(st.room, st.preset)
     }

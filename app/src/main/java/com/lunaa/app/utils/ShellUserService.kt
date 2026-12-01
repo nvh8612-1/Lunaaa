@@ -33,7 +33,7 @@ class ShellUserService : IShellService.Stub() {
             worker = Thread {
                 while (true) {
                     try {
-                        Thread.sleep(10_000)
+                        Thread.sleep(5_000)
                     } catch (e: InterruptedException) {
                         break
                     }
@@ -42,7 +42,7 @@ class ShellUserService : IShellService.Stub() {
                     if (pid.isEmpty() || pid.startsWith("error")) {
                         shell("am broadcast -n $watchPkg/.RejoinReceiver")
                         try {
-                            Thread.sleep(40_000)
+                            Thread.sleep(15_000)
                         } catch (e: InterruptedException) {
                             break
                         }

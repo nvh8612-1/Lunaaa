@@ -60,6 +60,8 @@ class RtcEngine(
     private val audioTrack: AudioTrack
     private val peers = HashMap<String, PeerConnection>()
     private val senders = HashMap<String, RtpSender>()
+    private val remoteAudio = HashMap<String, AudioTrack>()
+    private val peerVolume = HashMap<String, Double>()
 
     private var screenCapturer: ScreenCapturerAndroid? = null
     private var screenHelper: SurfaceTextureHelper? = null
@@ -96,7 +98,14 @@ class RtcEngine(
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
             .createPeerConnectionFactory()
-        val source = factory.createAudioSource(MediaConstraints())
+        // Khử tiếng ồn mạnh: bật khi người dùng chọn trong cài đặt, áp dụng cho phòng mới
+        val prefs = context.getSharedPreferences("lunaa_settings", Context.MODE_PRIVATE)
+        val audioConstraints = MediaConstraints()
+        if (prefs.getBoolean("strong_noise", false)) {
+            listOf("googNoiseSuppression", "googNoiseSuppression2", "googHighpassFilter", "googTypingNoiseDetection")
+                .forEach { audioConstraints.mandatory.add(MediaConstraints.KeyValuePair(it, "true")) }
+        }
+        val source = factory.createAudioSource(audioConstraints)
         audioTrack = factory.createAudioTrack("LunaaAudioTrack", source)
     }
 
@@ -120,9 +129,9 @@ class RtcEngine(
         return pc
     }
 
-    fun createOffer(id: String) {
+    fun createOffer(id: String, iceRestart: Boolean = false) {
         val pc = ensurePeer(id) ?: return
-        pc.createOffer(SdpAdapter(onCreated = { setLocal(id, pc, it) }), offerConstraints())
+        pc.createOffer(SdpAdapter(onCreated = { setLocal(id, pc, it) }), offerConstraints(iceRestart))
     }
 
     fun createAnswer(id: String) {
@@ -284,7 +293,15 @@ class RtcEngine(
         return max
     }
 
+    // Âm lượng riêng của từng người, 0..1
+    fun setPeerVolume(id: String, vol: Double) {
+        val v = vol.coerceIn(0.0, 1.0)
+        peerVolume[id] = v
+        remoteAudio[id]?.setVolume(v)
+    }
+
     fun removePeer(id: String) {
+        remoteAudio.remove(id)
         senders.remove(id)
         peers.remove(id)?.let {
             it.close()
@@ -341,6 +358,10 @@ class RtcEngine(
             // Kết nối đo không được phát âm thanh của chính mình ra loa (sẽ gây tiếng vang)
             if (id == METER_ID) track?.setEnabled(false)
             else DiagLog.write("WebRtcTrack", "nhận track ${track?.kind()} từ peer $id")
+            if (track is AudioTrack && id != METER_ID) {
+                remoteAudio[id] = track
+                track.setVolume(peerVolume[id] ?: 1.0)
+            }
             if (track is VideoTrack) listener.onRemoteVideo(id, track)
         }
 
@@ -370,8 +391,9 @@ class RtcEngine(
         }
     }
 
-    private fun offerConstraints(): MediaConstraints = MediaConstraints().apply {
+    private fun offerConstraints(iceRestart: Boolean = false): MediaConstraints = MediaConstraints().apply {
         mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
         mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
+        if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
     }
 }

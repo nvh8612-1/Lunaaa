@@ -13,6 +13,7 @@ const S = {
   lastRoom: '',
   silence: false,
   peers: [],
+  volumes: {},
   levels: {},
   timerId: null,
   seconds: 0,
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateMicUI();
   updateSpeakerUI();
   updateShareUI();
+  $('swNoise').classList.toggle('on', localStorage.getItem('lunaa_noise') === '1');
   renderCall();
   call('onUiReady');
 });
@@ -174,6 +176,19 @@ function renderTiles() {
     t.dataset.id = p.id;
     t.innerHTML = `<div class="avatar-ring"><div class="init" style="background:${colorOf(p.id)}">${escapeHtml(initialOf(p.name))}</div></div>
       <div class="name-tag">${escapeHtml(p.name)}</div>`;
+    const vol = document.createElement('input');
+    vol.type = 'range';
+    vol.className = 'vol';
+    vol.min = 0;
+    vol.max = 100;
+    vol.value = S.volumes[p.id] ?? 100;
+    vol.setAttribute('aria-label', 'Âm lượng của ' + p.name);
+    vol.addEventListener('click', e => e.stopPropagation());
+    vol.addEventListener('input', () => {
+      S.volumes[p.id] = Number(vol.value);
+      call('setPeerVolume', p.id, Number(vol.value) / 100);
+    });
+    t.appendChild(vol);
     wrap.appendChild(t);
   });
 
@@ -322,6 +337,13 @@ function updateBadge() {
 }
 
 // ---------- Tab More ----------
+function toggleStrongNoise() {
+  const on = localStorage.getItem('lunaa_noise') !== '1';
+  localStorage.setItem('lunaa_noise', on ? '1' : '0');
+  $('swNoise').classList.toggle('on', on);
+  call('setStrongNoise', on);
+  toast(on ? 'Đã bật khử tiếng ồn mạnh, áp dụng khi vào phòng mới' : 'Đã tắt khử tiếng ồn mạnh');
+}
 function selectPreset(preset, el) {
   document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
   el.classList.add('active');

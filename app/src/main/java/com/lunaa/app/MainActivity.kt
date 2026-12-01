@@ -378,6 +378,19 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         LocalChat.send(text)
     }
 
+    override fun onPeerVolume(peer: String, vol: Double) {
+        startService(Intent(this, LunaaCallService::class.java).apply {
+            action = LunaaCallService.ACTION_PEER_VOLUME
+            putExtra("PEER", peer)
+            putExtra("VOL", vol)
+        })
+    }
+
+    override fun onStrongNoise(on: Boolean) {
+        getSharedPreferences("lunaa_settings", MODE_PRIVATE).edit().putBoolean("strong_noise", on).apply()
+        com.lunaa.app.DiagLog.write("Mic", "khử tiếng ồn mạnh: ${if (on) "bật" else "tắt"} (áp dụng khi vào phòng)")
+    }
+
     override fun onConnectShizuku() {
         // Chờ kết nối vì Shizuku có thể cần vài giây sau khi cấp quyền; không chạy trên luồng chính
         Thread {
