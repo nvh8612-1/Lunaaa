@@ -288,6 +288,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         com.lunaa.app.utils.ShizukuShell.setWatch(this, true)
         inCall = true
         runJs("showCallControls(${JSONObject.quote(roomId)});")
+        // Danh sách người có thể đến trước khi màn hình gọi hiện lên (màn hình gọi xóa danh sách cũ)
+        runJs("onParticipants(${JSONObject.quote(LunaaCallService.peersJson)});")
     }
 
     override fun onLeaveRoom() {
