@@ -1,1 +1,3 @@
 .git-credentials
+*.jks
+keystore.b64
