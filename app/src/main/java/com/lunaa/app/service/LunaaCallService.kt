@@ -48,6 +48,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private var popupManager: FloatingPopupManager? = null
     private var callPopup: CallPopupManager? = null
+    private var ownPreview: com.lunaa.app.overlay.OwnSharePreview? = null
     private var signaling: SupabaseSignaling? = null
     private var rtcEngine: RtcEngine? = null
     private var audioManager: AudioManager? = null
@@ -136,6 +137,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         super.onCreate()
         isRunning = true
         popupManager = FloatingPopupManager(this)
+        ownPreview = com.lunaa.app.overlay.OwnSharePreview(this)
         callPopup = CallPopupManager(
             this,
             onDecline = { endCallFromPopup() },
@@ -187,6 +189,13 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             }
             ACTION_BUBBLE_HIDE -> callPopup?.hide()
             ACTION_PEER_VOLUME -> rtcEngine?.setPeerVolume(i.getStringExtra("PEER") ?: "", i.getDoubleExtra("VOL", 1.0))
+            ACTION_OWN_PREVIEW -> {
+                if (!i.getBooleanExtra("ON", false)) {
+                    ownPreview?.hideAll()
+                } else if (localSharing) {
+                    rtcEngine?.localScreenTrack()?.let { t -> eglContext?.let { ownPreview?.show(it, t) } }
+                }
+            }
         }
         return START_STICKY
     }
@@ -216,6 +225,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
 
     private fun teardownCall() {
         unregisterNetwork()
+        ownPreview?.hideAll()
         handler.removeCallbacks(levelRunnable)
         handler.removeCallbacks(pingRunnable)
         lastSeen.clear()
@@ -251,6 +261,10 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
                 )
             }
             engine.startScreenShare(data, 1280, 720)
+            val prefs = getSharedPreferences("lunaa_settings", MODE_PRIVATE)
+            if (prefs.getBoolean("own_preview", false)) {
+                engine.localScreenTrack()?.let { t -> eglContext?.let { ownPreview?.show(it, t) } }
+            }
             localSharing = true
             signaling?.send("presence", JSONObject().put("action", "screen").put("on", true))
             sharingState = true
@@ -264,6 +278,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private fun stopScreenShare() {
         if (!localSharing) return
         rtcEngine?.stopScreenShare()
+        ownPreview?.hideAll()
         localSharing = false
         signaling?.send("presence", JSONObject().put("action", "screen").put("on", false))
         sharingState = false
@@ -461,7 +476,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
         if (!self) notifyChat(name, text)
         callPopup?.addChat(name, text, self)
-        val msg = JSONObject().put("name", name).put("text", text).put("self", self).put("time", time).put("room", "Local").toString()
+        val msg = JSONObject().put("name", name).put("text", text).put("self", self).put("time", time).put("room", currentRoomId).toString()
         synchronized(chatHistory) {
             chatHistory.add(msg)
             if (chatHistory.size > 200) chatHistory.removeAt(0)
@@ -773,6 +788,7 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
         const val ACTION_BUBBLE_SHOW = "ACTION_BUBBLE_SHOW"
         const val ACTION_BUBBLE_HIDE = "ACTION_BUBBLE_HIDE"
         const val ACTION_PEER_VOLUME = "ACTION_PEER_VOLUME"
+        const val ACTION_OWN_PREVIEW = "ACTION_OWN_PREVIEW"
 
         // Trạng thái hiện tại, để giao diện phục hồi khi được tải lại
         @Volatile

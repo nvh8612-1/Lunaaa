@@ -38,6 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
   updateSpeakerUI();
   updateShareUI();
   $('swNoise').classList.toggle('on', localStorage.getItem('lunaa_noise') === '1');
+  const previewOn = getSetting('own_preview');
+  call('setSetting', 'own_preview', previewOn);
+  $('swPreview').classList.toggle('on', previewOn);
   renderCall();
   call('onUiReady');
 });
@@ -344,6 +347,17 @@ function updateBadge() {
 }
 
 // ---------- Tab More ----------
+const SETTING_DEFAULTS = { own_preview: false };
+function getSetting(key) {
+  const v = localStorage.getItem('lunaa_' + key);
+  return v === null ? SETTING_DEFAULTS[key] : v === '1';
+}
+function toggleSetting(key, swId) {
+  const on = !getSetting(key);
+  localStorage.setItem('lunaa_' + key, on ? '1' : '0');
+  $(swId).classList.toggle('on', on);
+  call('setSetting', key, on);
+}
 function toggleStrongNoise() {
   const on = localStorage.getItem('lunaa_noise') !== '1';
   localStorage.setItem('lunaa_noise', on ? '1' : '0');
@@ -390,3 +404,16 @@ function escapeHtml(s) {
 }
 
 window.addEventListener('resize', () => requestAnimationFrame(reportVideoRect));
+
+// ---------- Cập nhật ----------
+// Kotlin gọi khi GitHub có bản mới hơn bản đang cài
+function setUpdateAvailable(name) {
+  $('updateName').textContent = 'Phiên bản: ' + (name || '');
+  $('updateDlg').classList.remove('hidden');
+}
+function installUpdate() {
+  $('updateName').textContent = 'Đang tải bản cập nhật...';
+  call('installUpdate');
+}
+function laterUpdate() { $('updateDlg').classList.add('hidden'); }
+function setVersion(v) { $('verText').textContent = 'Phiên bản ' + v; }

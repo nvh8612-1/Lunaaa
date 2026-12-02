@@ -21,6 +21,8 @@ class WebAppBridge(private val callback: BridgeCallback) {
         fun onSendLocal(text: String)
         fun onPeerVolume(peer: String, vol: Double)
         fun onStrongNoise(on: Boolean)
+        fun onSetting(key: String, on: Boolean)
+        fun onInstallUpdate()
     }
 
     @JavascriptInterface
@@ -70,4 +72,10 @@ class WebAppBridge(private val callback: BridgeCallback) {
 
     @JavascriptInterface
     fun setStrongNoise(on: Boolean) { callback.onStrongNoise(on) }
+
+    @JavascriptInterface
+    fun setSetting(key: String, on: Boolean) { callback.onSetting(key, on) }
+
+    @JavascriptInterface
+    fun installUpdate() { callback.onInstallUpdate() }
 }

@@ -198,7 +198,13 @@ function showChat(on) {
 
 // ---- Android gọi vào ----
 function setRoom(id) { $('roomLabel').textContent = id ? `Phòng ${id}` : 'Đang trong phòng'; }
-function setParticipants(json) { participants = JSON.parse(json); renderPeople(); }
+let localSharing = false, remoteSharing = false;
+function setParticipants(json) {
+  participants = JSON.parse(json);
+  remoteSharing = participants.some(p => p.sharing);
+  applySharing();
+  renderPeople();
+}
 function setVoiceLevels(json) { levels = JSON.parse(json); applyLevels(); }
 function setMicState(on) {
   micOn = on;
@@ -208,10 +214,14 @@ function setMicState(on) {
   $('micLbl').textContent = on ? 'Mic' : 'Đã tắt';
 }
 function setSharing(on) {
-  sharing = on;
-  $('vslot').classList.toggle('hidden', !on);
-  $('shareLbl').textContent = on ? 'Dừng' : 'Chia sẻ';
-  $('btnShare').classList.toggle('on', on);
+  localSharing = on;
+  applySharing();
+}
+function applySharing() {
+  sharing = localSharing || remoteSharing;
+  $('vslot').classList.toggle('hidden', !sharing);
+  $('shareLbl').textContent = localSharing ? 'Dừng' : 'Chia sẻ';
+  $('btnShare').classList.toggle('on', localSharing);
   layout();
 }
 function setStatus(msg) {

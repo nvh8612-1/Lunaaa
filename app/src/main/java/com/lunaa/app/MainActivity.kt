@@ -97,9 +97,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         LunaaCallService.uiListener = object : LunaaCallService.UiListener {
             override fun onParticipants(json: String) =
                 runJs("onParticipants(${JSONObject.quote(json)});")
-            override fun onChat(json: String) {
-                // Chat trong phòng gọi hiện ở popup, tab Chat là kênh Local
-            }
+            override fun onChat(json: String) =
+                runJs("onChatMessage(${JSONObject.quote(json)});")
             override fun onSpeaker(on: Boolean) =
                 runJs("setSpeakerState($on);")
             override fun onScreenShare(on: Boolean) {
@@ -374,6 +373,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         // Gửi phòng đã tham gia gần nhất để giao diện hiện nút Tham gia phòng cũ
         val last = RecoveryState.read(this).room
         if (last.isNotEmpty()) runJs("setLastRoom(${JSONObject.quote(last)});")
+        runJs("setVersion(${JSONObject.quote(packageManager.getPackageInfo(packageName, 0).versionName ?: "")});")
         LocalChat.snapshot().forEach { runJs("onLocalMessage(${JSONObject.quote(it)});") }
     }
 
@@ -387,6 +387,28 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             putExtra("PEER", peer)
             putExtra("VOL", vol)
         })
+    }
+
+    override fun onInstallUpdate() {
+        val info = UpdateManager.pending ?: return
+        toast("Đang tải bản cập nhật...")
+        UpdateManager.download(this, info.url) { f ->
+            if (f == null) {
+                toast("Tải bản cập nhật lỗi")
+                return@download
+            }
+            Thread { UpdateManager.installFile(this, f) { m -> runOnUiThread { toast(m) } } }.start()
+        }
+    }
+
+    override fun onSetting(key: String, on: Boolean) {
+        getSharedPreferences("lunaa_settings", MODE_PRIVATE).edit().putBoolean(key, on).apply()
+        if (key == "own_preview") {
+            startService(Intent(this, LunaaCallService::class.java).apply {
+                action = LunaaCallService.ACTION_OWN_PREVIEW
+                putExtra("ON", on)
+            })
+        }
     }
 
     override fun onStrongNoise(on: Boolean) {
@@ -430,6 +452,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         super.onStart()
         RecoveryState.cancelRejoin(this)
         LocalChat.foreground = true
+        UpdateManager.checkAsync(this) { info -> runJs("setUpdateAvailable(${JSONObject.quote(info.name)});") }
         if (pageUnloaded) {
             pageUnloaded = false
             webView.loadUrl("file:///android_asset/ui/index.html")

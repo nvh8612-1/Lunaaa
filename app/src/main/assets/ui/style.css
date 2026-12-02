@@ -257,3 +257,11 @@ body.fs .stage-card { position: fixed; inset: 0; z-index: 50; min-height: 0; bor
 body.fs .tiles { height: 100%; grid-auto-rows: 100%; }
 body.fs .tiles.has-screen .tile.screen { position: absolute; inset: 0; min-height: 0; border-radius: 0; grid-row: auto; }
 body.fs .video-slot { position: absolute; inset: 0; }
+
+/* Hộp thoại cập nhật */
+.dlg-mask { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.dlg { width: 100%; max-width: 300px; padding: 22px 20px 16px; border-radius: 20px; background: #161a24; border: 1px solid rgba(255,255,255,.09); text-align: center; }
+.dlg-title { font-size: 17px; font-weight: 700; }
+.dlg-ver { margin: 6px 0 16px; font-size: 12px; color: var(--muted); }
+.dlg-btn { width: 100%; }
+.dlg-later { margin-top: 12px; font-size: 13px; color: var(--muted); text-decoration: underline; }

@@ -192,6 +192,9 @@ class RtcEngine(
         createOffer(id)
     }
 
+    // Track chia sẻ của chính mình, để xem trước
+    fun localScreenTrack(): VideoTrack? = screenTrack
+
     fun stopScreenShare() {
         val track = screenTrack ?: return
         try {
