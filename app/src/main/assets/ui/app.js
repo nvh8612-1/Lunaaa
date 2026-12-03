@@ -416,4 +416,4 @@ function installUpdate() {
   call('installUpdate');
 }
 function laterUpdate() { $('updateDlg').classList.add('hidden'); }
-function setVersion(v) { $('verText').textContent = 'Phiên bản ' + v; }
+function setVersion(v) { /* đã bỏ hiển thị phiên bản */ }

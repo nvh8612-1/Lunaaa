@@ -163,6 +163,8 @@ class CallPopupManager(
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.useWideViewPort = false
+            settings.loadWithOverviewMode = false
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(v: WebView?, url: String?) {
                     pageReady = true
