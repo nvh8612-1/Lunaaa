@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#111214")))
         intent?.getStringExtra("JOIN_ROOM")?.let { room ->
             pendingJoin = Pair(room, intent.getStringExtra("JOIN_PRESET") ?: "780p")
+            intent.removeExtra("JOIN_ROOM")
+            intent.removeExtra("JOIN_PRESET")
         }
 
         // Lớp dưới: video nhận được. Lớp trên: WebView trong suốt, giao diện nằm đè lên video.
@@ -77,9 +79,12 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             loadUrl("file:///android_asset/ui/index.html")
         }
         // Dịch vụ cuộc gọi có thể đang chạy từ trước (vào từ popup): lấy lại trạng thái phòng
-        if (LunaaCallService.isRunning) {
+        com.lunaa.app.DiagLog.write("Start", "mở app: service=${LunaaCallService.isRunning}, pending=$pendingJoin")
+        if (LunaaCallService.isRunning && RecoveryState.read(this).inCall) {
             inCall = true
             currentRoom = RecoveryState.read(this).room
+        } else if (!LunaaCallService.isRunning) {
+            RecoveryState.clear(this)
         }
         setContentView(FrameLayout(this).apply {
             addView(videoView, FrameLayout.LayoutParams(0, 0))
@@ -269,6 +274,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     }
 
     private fun startCall(roomId: String, preset: String) {
+        com.lunaa.app.DiagLog.write("Join", "vào phòng $roomId (pending=${pendingJoin != null})")
         val intent = Intent(this, LunaaCallService::class.java).apply {
             action = LunaaCallService.ACTION_START_CALL
             putExtra("ROOM_ID", roomId)

@@ -28,7 +28,6 @@ object UpdateManager {
     fun checkAsync(ctx: Context, onFound: (Info) -> Unit) {
         val app = ctx.applicationContext
         val prefs = app.getSharedPreferences("lunaa_settings", Context.MODE_PRIVATE)
-        if (System.currentTimeMillis() - prefs.getLong("last_update_check", 0L) < INTERVAL_MS) return
         Thread {
             try {
                 val info = fetchLatest(app)
