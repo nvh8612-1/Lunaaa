@@ -144,6 +144,42 @@
   <!-- ============ TAB MORE ============ -->
   <section class="tab" id="tab-more">
     <div class="section">
+      <div class="section-title">Cuộc gọi</div>
+      <button class="row" onclick="toggleScreenShare()">
+        <span class="row-ico"><svg class="ico"><use href="#i-screen"/></svg></span>
+        <span class="row-txt"><b>Chia sẻ màn hình</b><small id="shareState">Tắt</small></span>
+        <span class="switch" id="swShare"></span>
+      </button>
+      <button class="row" onclick="testMic()">
+        <span class="row-ico"><svg class="ico"><use href="#i-pulse"/></svg></span>
+        <span class="row-txt"><b>Kiểm tra micro</b><small>Thử thu âm trước khi vào phòng</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+      <button class="row" onclick="copyRoomId()">
+        <span class="row-ico"><svg class="ico"><use href="#i-copy"/></svg></span>
+        <span class="row-txt"><b>Mời bạn bè</b><small id="inviteText">Chưa có phòng</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Hồ sơ</div>
+      <button class="row" onclick="changeAvatar()">
+        <span class="row-ico avatar-row"><img id="moreAvatar" alt=""></span>
+        <span class="row-txt"><b>Đổi avatar</b><small>Nhấn để chọn avatar mới</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Chất lượng stream</div>
+      <div class="chips">
+        <button class="chip active" data-preset="780p" onclick="selectPreset('780p', this)">780p · 45fps</button>
+        <button class="chip" data-preset="480p" onclick="selectPreset('480p', this)">480p · 30–15fps</button>
+      </div>
+    </div>
+
+    <div class="section">
       <div class="section-title">Âm thanh</div>
       <button class="row" onclick="toggleStrongNoise()">
         <span class="row-ico"><svg class="ico"><use href="#i-pulse"/></svg></span>

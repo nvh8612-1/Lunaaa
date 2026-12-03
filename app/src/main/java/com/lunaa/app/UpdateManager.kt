@@ -74,34 +74,45 @@ object UpdateManager {
         return null
     }
 
+    // Tải APK trực tiếp trong app, tự theo dõi chuyển hướng của GitHub. done chạy trên luồng chính.
     fun download(ctx: Context, url: String, done: (File?) -> Unit) {
         val app = ctx.applicationContext
-        val dir = app.getExternalFilesDir("update") ?: return done(null)
-        dir.mkdirs()
-        val file = File(dir, FILE).apply { if (exists()) delete() }
-        val dm = app.getSystemService(DownloadManager::class.java)
-        val id = dm.enqueue(
-            DownloadManager.Request(Uri.parse(url))
-                .setTitle("Lunaa cập nhật")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setDestinationUri(Uri.fromFile(file))
-        )
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != id) return
-                try {
-                    app.unregisterReceiver(this)
-                } catch (_: Exception) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread {
+            val file: File? = try {
+                val dir = app.getExternalFilesDir("update") ?: throw IllegalStateException("không có thư mục")
+                dir.mkdirs()
+                val f = File(dir, FILE)
+                if (f.exists()) f.delete()
+                var current = url
+                var conn: HttpURLConnection
+                var hops = 0
+                while (true) {
+                    conn = URL(current).openConnection() as HttpURLConnection
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 30_000
+                    conn.setRequestProperty("User-Agent", "Lunaa")
+                    val code = conn.responseCode
+                    if (code in 300..399 && hops < 5) {
+                        current = conn.getHeaderField("Location") ?: throw IllegalStateException("chuyển hướng thiếu Location")
+                        conn.disconnect()
+                        hops++
+                        continue
+                    }
+                    break
                 }
-                val ok = dm.query(DownloadManager.Query().setFilterById(id)).use { q ->
-                    q.moveToFirst() && q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
-                }
-                done(if (ok) file else null)
+                if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+                conn.inputStream.use { input -> f.outputStream().use { input.copyTo(it) } }
+                conn.disconnect()
+                DiagLog.write("Update", "tải xong ${f.length()} byte")
+                f
+            } catch (e: Throwable) {
+                DiagLog.write("Update", "tải lỗi: ${e.message}")
+                null
             }
-        }
-        ContextCompat.registerReceiver(
-            app, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED
-        )
+            handler.post { done(file) }
+        }.start()
     }
 
     // Có Shizuku: cài im lặng bằng pm install. Không có: mở trình cài đặt để người dùng xác nhận.
