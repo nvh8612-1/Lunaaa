@@ -397,6 +397,18 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         })
     }
 
+    // Lịch sử Gemini lưu trên máy, khóa theo tên thiết bị
+    private fun aiKey(): String = "hist_" + Build.MODEL
+
+    override fun onSaveAi(json: String) {
+        getSharedPreferences("lunaa_ai", MODE_PRIVATE).edit().putString(aiKey(), json).apply()
+    }
+
+    override fun onLoadAi() {
+        val j = getSharedPreferences("lunaa_ai", MODE_PRIVATE).getString(aiKey(), "[]") ?: "[]"
+        runJs("onAiHistory(${JSONObject.quote(j)});")
+    }
+
     override fun onTheme(light: Boolean) {
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor(if (light) "#F4F2EE" else "#111214")))
     }

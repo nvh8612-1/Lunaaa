@@ -25,6 +25,8 @@ class WebAppBridge(private val callback: BridgeCallback) {
         fun onInstallUpdate()
         fun onAskAi(json: String)
         fun onTheme(light: Boolean)
+        fun onSaveAi(json: String)
+        fun onLoadAi()
     }
 
     @JavascriptInterface
@@ -86,4 +88,10 @@ class WebAppBridge(private val callback: BridgeCallback) {
 
     @JavascriptInterface
     fun setTheme(light: Boolean) { callback.onTheme(light) }
+
+    @JavascriptInterface
+    fun saveAiHistory(json: String) { callback.onSaveAi(json) }
+
+    @JavascriptInterface
+    fun loadAiHistory() { callback.onLoadAi() }
 }

@@ -49,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
   TOG.preview = mountToggle447(document.getElementById('swPreview'), getSetting('own_preview'), () => toggleSetting('own_preview'));
   aiPrompt = mountPrompt452(document.querySelector('.ai-dock .u452'), { onSubmit: aiSend, onStop: aiStop });
   mountMention451(document.querySelector('.chat-dock .u451'), { getNames: () => S.peers.map(p => p.name), onSend: t => sendChatMessage(t) });
+  call('loadAiHistory');
   call('onUiReady');
 });
 
@@ -436,6 +437,7 @@ S.ai = [];
 let aiPrompt = null, aiThinkNode = null, aiThink = null, aiPending = false;
 function aiSend(text) {
   S.ai.push({ role: 'user', text });
+  aiSave();
   aiPending = true;
   const tpl = document.getElementById('thinkTpl').content.firstElementChild.cloneNode(true);
   aiThinkNode = tpl;
@@ -455,6 +457,7 @@ function onAiReply(text) {
   if (!aiPending) return;
   aiPending = false;
   S.ai.push({ role: 'model', text });
+  aiSave();
   aiThink.done(null);
   aiPrompt.setGenerating(false);
   aiRender();
@@ -470,4 +473,14 @@ function aiRender() {
   });
   if (aiPending && aiThinkNode) box.appendChild(aiThinkNode);
   box.scrollTop = box.scrollHeight;
+}
+
+// Lịch sử Gemini: lưu trên máy, khóa theo tên thiết bị
+function aiSave() {
+  call('saveAiHistory', JSON.stringify(S.ai.slice(-100)));
+}
+// Kotlin gọi khi mở app để nạp lịch sử của thiết bị này
+function onAiHistory(json) {
+  try { S.ai = JSON.parse(json) || []; } catch (e) { S.ai = []; }
+  aiRender();
 }
