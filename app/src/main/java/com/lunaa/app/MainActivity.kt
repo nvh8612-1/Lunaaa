@@ -397,6 +397,14 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
         })
     }
 
+    override fun onTheme(light: Boolean) {
+        window.setBackgroundDrawable(ColorDrawable(Color.parseColor(if (light) "#F4F2EE" else "#111214")))
+    }
+
+    override fun onAskAi(json: String) {
+        AiClient.ask(json) { reply -> runJs("onAiReply(${JSONObject.quote(reply)});") }
+    }
+
     override fun onInstallUpdate() {
         val info = UpdateManager.pending ?: return
         toast("Đang tải bản cập nhật...")

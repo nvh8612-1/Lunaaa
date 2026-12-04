@@ -42,20 +42,31 @@ document.addEventListener('DOMContentLoaded', () => {
   call('setSetting', 'own_preview', previewOn);
   $('swPreview').classList.toggle('on', previewOn);
   renderCall();
+  tabBar = mountTabbar041(document.querySelector('.tabdock .u041'), { onSelect: i => switchTab(TAB_NAMES[i], true) });
+  // Giao diện: khôi phục theme, mount phần tử 447, 452, 451
+  const theme = localStorage.getItem('lunaa_theme') || 'dark';
+  document.documentElement.dataset.theme = theme;
+  call('setTheme', theme === 'light');
+  mountTheme447(document.querySelector('.u447-host .ux'), { initial: theme === 'dark', onChange: on => setTheme(!on) });
+  aiPrompt = mountPrompt452(document.querySelector('.ai-dock .u452'), { onSubmit: aiSend, onStop: aiStop });
+  mountMention451(document.querySelector('.chat-dock .u451'), { getNames: () => S.peers.map(p => p.name), onSend: t => sendChatMessage(t) });
   call('onUiReady');
 });
 
 // ---------- Tab ----------
-function switchTab(name) {
+const TAB_NAMES = ['room', 'chat', 'ai', 'more'];
+let tabBar = null;
+function switchTab(name, fromBar) {
   S.tab = name;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
-  document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  if (!fromBar && tabBar) tabBar.select(TAB_NAMES.indexOf(name));
   if (name === 'chat') {
     S.unread = 0;
     updateBadge();
     setTimeout(() => $('chatList').scrollTop = $('chatList').scrollHeight, 30);
   }
-  document.querySelector('.composer').classList.toggle('show', name === 'chat');
+  document.querySelector('.chat-dock').classList.toggle('show', name === 'chat');
+  document.querySelector('.ai-dock').classList.toggle('show', name === 'ai');
   requestAnimationFrame(reportVideoRect);
 }
 
@@ -327,12 +338,8 @@ function onChatMessage(json) {
   }
 }
 
-function sendChatMessage() {
-  const input = $('chatInput');
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = '';
-  call('sendLocal', text);
+function sendChatMessage(text) {
+  if (text) call('sendChat', text);
 }
 
 // Kotlin gọi với tin của kênh Local
@@ -417,3 +424,51 @@ function installUpdate() {
 }
 function laterUpdate() { $('updateDlg').classList.add('hidden'); }
 function setVersion(v) { /* đã bỏ hiển thị phiên bản */ }
+
+// ---------- Giao diện sáng/tối ----------
+function setTheme(light) {
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  localStorage.setItem('lunaa_theme', light ? 'light' : 'dark');
+  call('setTheme', !!light);
+}
+
+// ---------- Trợ lý AI (lịch sử chỉ giữ trong phiên) ----------
+S.ai = [];
+let aiPrompt = null, aiThinkNode = null, aiThink = null, aiPending = false;
+function aiSend(text) {
+  S.ai.push({ role: 'user', text });
+  aiPending = true;
+  const tpl = document.getElementById('thinkTpl').content.firstElementChild.cloneNode(true);
+  aiThinkNode = tpl;
+  aiThink = mountThinking453(tpl);
+  aiRender();
+  aiPrompt.setGenerating(true);
+  call('askAi', JSON.stringify({ messages: S.ai.slice(-20) }));
+}
+function aiStop() {
+  if (!aiPending) return;
+  aiPending = false;
+  aiThink.done('Đã dừng');
+  aiPrompt.setGenerating(false);
+}
+// Kotlin gọi khi AI trả lời
+function onAiReply(text) {
+  if (!aiPending) return;
+  aiPending = false;
+  S.ai.push({ role: 'model', text });
+  aiThink.done(null);
+  aiPrompt.setGenerating(false);
+  aiRender();
+}
+function aiRender() {
+  const box = $('aiList');
+  box.innerHTML = '';
+  S.ai.forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'msg' + (m.role === 'user' ? ' me' : '');
+    d.textContent = m.text;
+    box.appendChild(d);
+  });
+  if (aiPending && aiThinkNode) box.appendChild(aiThinkNode);
+  box.scrollTop = box.scrollHeight;
+}

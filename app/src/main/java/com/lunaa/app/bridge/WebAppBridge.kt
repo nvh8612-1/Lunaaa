@@ -23,6 +23,8 @@ class WebAppBridge(private val callback: BridgeCallback) {
         fun onStrongNoise(on: Boolean)
         fun onSetting(key: String, on: Boolean)
         fun onInstallUpdate()
+        fun onAskAi(json: String)
+        fun onTheme(light: Boolean)
     }
 
     @JavascriptInterface
@@ -78,4 +80,10 @@ class WebAppBridge(private val callback: BridgeCallback) {
 
     @JavascriptInterface
     fun installUpdate() { callback.onInstallUpdate() }
+
+    @JavascriptInterface
+    fun askAi(json: String) { callback.onAskAi(json) }
+
+    @JavascriptInterface
+    fun setTheme(light: Boolean) { callback.onTheme(light) }
 }
