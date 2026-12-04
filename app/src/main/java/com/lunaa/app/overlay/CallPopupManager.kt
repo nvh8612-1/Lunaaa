@@ -36,7 +36,8 @@ class CallPopupManager(
     private val onShare: () -> Unit,
     private val onSend: (String) -> Unit,
     private val onMic: () -> Unit,
-    private val onRecord: () -> Unit
+    private val onRecord: () -> Unit,
+    private val onAsk: (String) -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -498,6 +499,11 @@ class CallPopupManager(
         exec("setStatus(${JSONObject.quote(msg)});")
     }
 
+    // Gửi câu trả lời Gemini vào khung chat trong popup
+    fun aiReply(text: String) {
+        exec("onAiReply(${JSONObject.quote(text)});")
+    }
+
     fun setRecording(on: Boolean, msg: String) {
         exec("setRecording($on, ${JSONObject.quote(msg)});")
     }
@@ -577,6 +583,11 @@ class CallPopupManager(
         @JavascriptInterface
         fun close() {
             post { closeCard() }
+        }
+
+        @JavascriptInterface
+        fun askAi(json: String) {
+            post { onAsk(json) }
         }
 
         @JavascriptInterface

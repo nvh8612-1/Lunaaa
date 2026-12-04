@@ -144,7 +144,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
             onShare = { toggleShareFromPopup() },
             onSend = { text -> sendChat(text) },
             onMic = { setMicState(!micOn) },
-            onRecord = { toggleRecordFromPopup() }
+            onRecord = { toggleRecordFromPopup() },
+            onAsk = { json -> AiClient.ask(json) { reply -> callPopup?.aiReply(reply) } }
         )
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notification = createNotification("Lunaa Call", "Đang khởi tạo...")

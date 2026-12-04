@@ -124,12 +124,21 @@ body.landscape .split.sharing .main { flex: 1; min-width: 0; }
         <div class="more hidden" id="morePanel">
           <button class="mi" id="btnShare" type="button"><svg class="ico"><use href="#i-screen"/></svg><span id="shareLbl">Chia sẻ</span></button>
           <button class="mi" id="btnChat" type="button"><svg class="ico"><use href="#i-chat"/></svg><span>Chat</span></button>
-          <button class="mi" id="btnRec" type="button"><span class="dot"></span><span id="recLbl">Quay</span></button>
+          <button class="mi" id="btnAi" type="button"><svg class="ico"><use href="#i-chat"/></svg><span>Gemini</span></button>
           <button class="mi" id="btnOpen" type="button"><svg class="ico"><use href="#i-back"/></svg><span>Thu nhỏ</span></button>
         </div>
       </div>
 
-      <div class="chat" id="chatView">
+      <div class="chat" id="aiView">
+    <div class="back-chat" id="backAi">‹ Quay lại</div>
+    <div class="chat-title">Gemini</div>
+    <div class="chat-list" id="aiList"></div>
+    <form class="composer" id="aiForm">
+      <input id="aiIn" type="text" placeholder="Hỏi Gemini..." autocomplete="off">
+      <button class="send" id="aiSend" type="submit" aria-label="Gửi"><svg class="ico"><use href="#i-send"/></svg></button>
+    </form>
+  </div>
+  <div class="chat" id="chatView">
         <div class="back-chat" id="backChat">‹ Quay lại</div>
         <div class="chat-title"><span class="hash">#</span> Local</div>
         <div class="chat-list" id="chatList"></div>
@@ -190,6 +199,7 @@ function showChat(on) {
   chatMode = on;
   $('menuView').classList.toggle('hidden', on);
   $('chatView').classList.toggle('open', on);
+  $('aiView').classList.remove('open');
   $('title').textContent = on ? 'Chat' : 'Cuộc gọi thoại';
   layout();
   if (on) setTimeout(() => $('chatInput').focus(), 60);
@@ -228,9 +238,35 @@ function setStatus(msg) {
   $('status').classList.toggle('hidden', !msg);
   layout();
 }
+const aiMsgs = [];
+let aiBusy = false;
+function showAi(on) {
+  $('menuView').classList.toggle('hidden', on);
+  $('chatView').classList.remove('open');
+  $('aiView').classList.toggle('open', on);
+  $('title').textContent = on ? 'Gemini' : 'Cuộc gọi thoại';
+  layout();
+  if (on) setTimeout(() => $('aiIn').focus(), 60);
+}
+function aiRenderMsg(m) {
+  const w = document.createElement('div');
+  w.className = 'msg-wrap' + (m.role === 'user' ? ' me' : '');
+  w.innerHTML = '<div class="msg ' + (m.role === 'user' ? 'me' : '') + '"><div class="text"></div></div>';
+  w.querySelector('.text').textContent = m.text;
+  $('aiList').appendChild(w);
+  $('aiList').scrollTop = $('aiList').scrollHeight;
+}
+// Kotlin gọi khi Gemini trả lời
+function onAiReply(text) {
+  const list = $('aiList');
+  if (list.lastElementChild) list.lastElementChild.remove();
+  aiMsgs.push({ role: 'model', text });
+  aiRenderMsg(aiMsgs[aiMsgs.length - 1]);
+  aiBusy = false;
+  $('aiSend').disabled = false;
+  layout();
+}
 function setRecording(on, msg) {
-  $('btnRec').classList.toggle('on', on);
-  $('recLbl').textContent = on ? 'Dừng quay' : 'Quay';
   if (msg) setStatus(msg);
 }
 function addChatMessage(json) {
@@ -258,7 +294,21 @@ $('btnMore').addEventListener('click', () => {
 });
 $('btnShare').addEventListener('click', () => send('toggleShare'));
 $('btnChat').addEventListener('click', () => showChat(true));
-$('btnRec').addEventListener('click', () => send('toggleRecord'));
+$('btnAi').addEventListener('click', () => showAi(true));
+$('backAi').addEventListener('click', () => showAi(false));
+$('aiForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('aiIn').value.trim();
+  if (!t || aiBusy) return;
+  $('aiIn').value = '';
+  aiMsgs.push({ role: 'user', text: t });
+  aiRenderMsg(aiMsgs[aiMsgs.length - 1]);
+  aiBusy = true;
+  $('aiSend').disabled = true;
+  aiRenderMsg({ role: 'model', text: 'Đang trả lời…' });
+  send('askAi', JSON.stringify({ messages: aiMsgs.slice(-20) }));
+  layout();
+});
 $('btnOpen').addEventListener('click', () => send('close'));
 $('composer').addEventListener('submit', e => {
   e.preventDefault();

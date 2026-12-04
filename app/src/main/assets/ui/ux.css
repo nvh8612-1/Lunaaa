@@ -193,3 +193,10 @@
 .tabdock .u041-tabs,.tabdock .u041-tab{pointer-events:auto}
 .tab{padding-bottom:150px}
 body.fs .tabdock{display:none}
+
+/* Công tắc 447 trong hàng cài đặt */
+.u447-slot{position:relative;flex:none;width:72px;height:34px}
+.u447-slot .u447{position:absolute;left:-134px;top:-133px;transform:scale(.4)}
+/* Thanh tab nhỏ hơn */
+.tabdock .u041{zoom:.7;width:calc(100% / .7);height:170px;max-width:none}
+.tab{padding-bottom:110px}

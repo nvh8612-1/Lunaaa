@@ -41,7 +41,12 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
           "x-goog-api-key": keys[idx],
         },
-        body: JSON.stringify({ contents }),
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: "Luôn trả lời bằng tiếng Việt, rõ ràng và ngắn gọn, trừ khi người dùng yêu cầu ngôn ngữ khác." }],
+          },
+          contents,
+        }),
       },
     );
 

@@ -37,17 +37,16 @@ document.addEventListener('DOMContentLoaded', () => {
   updateMicUI();
   updateSpeakerUI();
   updateShareUI();
-  $('swNoise').classList.toggle('on', localStorage.getItem('lunaa_noise') === '1');
   const previewOn = getSetting('own_preview');
   call('setSetting', 'own_preview', previewOn);
-  $('swPreview').classList.toggle('on', previewOn);
   renderCall();
   tabBar = mountTabbar041(document.querySelector('.tabdock .u041'), { onSelect: i => switchTab(TAB_NAMES[i], true) });
   // Giao diện: khôi phục theme, mount phần tử 447, 452, 451
   const theme = localStorage.getItem('lunaa_theme') || 'dark';
   document.documentElement.dataset.theme = theme;
   call('setTheme', theme === 'light');
-  mountTheme447(document.querySelector('.u447-host .ux'), { initial: theme === 'dark', onChange: on => setTheme(!on) });
+  TOG.noise = mountToggle447(document.getElementById('swNoise'), localStorage.getItem('lunaa_noise') === '1', () => toggleStrongNoise());
+  TOG.preview = mountToggle447(document.getElementById('swPreview'), getSetting('own_preview'), () => toggleSetting('own_preview'));
   aiPrompt = mountPrompt452(document.querySelector('.ai-dock .u452'), { onSubmit: aiSend, onStop: aiStop });
   mountMention451(document.querySelector('.chat-dock .u451'), { getNames: () => S.peers.map(p => p.name), onSend: t => sendChatMessage(t) });
   call('onUiReady');
@@ -56,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ---------- Tab ----------
 const TAB_NAMES = ['room', 'chat', 'ai', 'more'];
 let tabBar = null;
+const TOG = {};
 function switchTab(name, fromBar) {
   S.tab = name;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
@@ -359,16 +359,15 @@ function getSetting(key) {
   const v = localStorage.getItem('lunaa_' + key);
   return v === null ? SETTING_DEFAULTS[key] : v === '1';
 }
-function toggleSetting(key, swId) {
+function toggleSetting(key) {
   const on = !getSetting(key);
   localStorage.setItem('lunaa_' + key, on ? '1' : '0');
-  $(swId).classList.toggle('on', on);
   call('setSetting', key, on);
 }
 function toggleStrongNoise() {
   const on = localStorage.getItem('lunaa_noise') !== '1';
   localStorage.setItem('lunaa_noise', on ? '1' : '0');
-  $('swNoise').classList.toggle('on', on);
+  if (TOG.noise) TOG.noise.set(on);
   call('setStrongNoise', on);
   toast(on ? 'Đã bật khử tiếng ồn mạnh, áp dụng khi vào phòng mới' : 'Đã tắt khử tiếng ồn mạnh');
 }

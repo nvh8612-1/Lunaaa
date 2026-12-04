@@ -329,3 +329,18 @@
     return { select: function (i) { select(i, false); } };
   };
 })();
+
+// ---- 447 dùng làm công tắc (mặc định nền tối) ----
+window.mountToggle447 = function (slot, initial, onChange) {
+  var tpl = document.getElementById('tog447');
+  var node = tpl.content.firstElementChild.cloneNode(true);
+  slot.appendChild(node);
+  var b = node.querySelector('.u447-b');
+  b.setAttribute('aria-checked', String(!!initial));
+  b.addEventListener('click', function () {
+    var on = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', String(on));
+    onChange(on);
+  });
+  return { set: function (on) { b.setAttribute('aria-checked', String(!!on)); } };
+};
