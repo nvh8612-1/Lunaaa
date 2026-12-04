@@ -114,19 +114,10 @@ object UpdateManager {
         }.start()
     }
 
-    // Có Shizuku: cài im lặng bằng pm install. Không có: mở trình cài đặt để người dùng xác nhận.
+    // Luôn mở hộp thoại cài đặt của hệ thống để người dùng xác nhận (Google Play không cho cài nền)
     fun installFile(ctx: Context, file: File, onMsg: (String) -> Unit) {
-        val ok = try {
-            ShizukuShell.exec("pm install -r \"${file.absolutePath}\"")?.contains("Success") == true
-        } catch (_: Throwable) {
-            false
-        }
-        if (ok) {
-            onMsg("Đã cập nhật, mở lại Lunaa để dùng bản mới")
-        } else {
-            onMsg("Xác nhận cài đặt để cập nhật")
-            install(ctx, file)
-        }
+        onMsg("Xác nhận cài đặt để cập nhật")
+        install(ctx, file)
     }
 
     fun install(ctx: Context, file: File) {
