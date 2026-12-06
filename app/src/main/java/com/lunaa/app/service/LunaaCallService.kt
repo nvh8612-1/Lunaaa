@@ -205,6 +205,8 @@ class LunaaCallService : Service(), SupabaseSignaling.SignalingListener, RtcEngi
     private fun startCall() {
         teardownCall()
         com.lunaa.app.RecoveryState.markInCall(this, currentRoomId, currentPreset)
+        com.lunaa.app.LocalChat.start(this)
+        com.lunaa.app.LocalChat.announceJoin(currentRoomId)
         com.lunaa.app.utils.ShizukuShell.setWatch(this, true)
         myName = "Thành viên " + Build.MODEL.take(10)
         audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION

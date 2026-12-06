@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.lunaa.app.bridge.WebAppBridge
 import com.lunaa.app.service.LunaaCallService
 import com.lunaa.app.utils.ShizukuHelper
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
@@ -36,12 +37,14 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     private var pendingRoomId: String? = null
     private var pendingPreset = "780p"
     private var pendingJoin: Pair<String, String>? = null
+    private var pendingTab: String? = null
     private var pageUnloaded = false
     private var currentRoom = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#111214")))
+        intent?.getStringExtra("OPEN_TAB")?.let { pendingTab = it }
         intent?.getStringExtra("JOIN_ROOM")?.let { room ->
             pendingJoin = Pair(room, intent.getStringExtra("JOIN_PRESET") ?: "780p")
             intent.removeExtra("JOIN_ROOM")
@@ -99,6 +102,10 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
 
         LocalChat.start(this)
         LocalChat.listener = { json -> runJs("onLocalMessage(${JSONObject.quote(json)});") }
+        LocalChat.onHistory = {
+            val arr = JSONArray(LocalChat.snapshot().map { JSONObject(it) })
+            runOnUiThread { runJs("onLocalHistory(${JSONObject.quote(arr.toString())});") }
+        }
         LunaaCallService.uiListener = object : LunaaCallService.UiListener {
             override fun onParticipants(json: String) =
                 runJs("onParticipants(${JSONObject.quote(json)});")
@@ -378,6 +385,7 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
     }
 
     override fun onUiReady() {
+        pendingTab?.let { runJs("switchTab(${JSONObject.quote(it)});"); pendingTab = null }
         // Gửi phòng đã tham gia gần nhất để giao diện hiện nút Tham gia phòng cũ
         val last = RecoveryState.read(this).room
         if (last.isNotEmpty()) runJs("setLastRoom(${JSONObject.quote(last)});")

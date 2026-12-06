@@ -333,7 +333,7 @@ function onChatMessage(json) {
   $('chatList').appendChild(wrap);
   $('chatList').scrollTop = $('chatList').scrollHeight;
 
-  if (!m.self && S.tab !== 'chat') {
+  if (!m.self && !m.hist && S.tab !== 'chat') {
     S.unread++;
     updateBadge();
   }
@@ -341,6 +341,13 @@ function onChatMessage(json) {
 
 function sendChatMessage(text) {
   if (text) call('sendChat', text);
+}
+
+// Kotlin gọi khi nạp xong lịch sử Local từ máy chủ
+function onLocalHistory(text) {
+  const list = JSON.parse(text);
+  $('chatList').innerHTML = '';
+  list.forEach(m => onChatMessage(JSON.stringify(m)));
 }
 
 // Kotlin gọi với tin của kênh Local
