@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.lunaa.app.AiClient
 import com.lunaa.app.overlay.CallPopupManager
 import com.lunaa.app.ScreenShareActivity
 import com.lunaa.app.overlay.FloatingPopupManager
