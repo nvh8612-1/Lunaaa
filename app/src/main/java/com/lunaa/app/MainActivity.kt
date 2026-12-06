@@ -62,6 +62,13 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
+                // Tiến trình hiển thị bị hệ thống dừng khi ở nền: tạo lại màn hình để không bị trắng/đen
+                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                    com.lunaa.app.DiagLog.write("UI", "WebView bị dừng, didCrash=${detail?.didCrash()}")
+                    runOnUiThread { recreate() }
+                    return true
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (inCall && url?.startsWith("file:///android_asset") == true) {
                         runJs("showCallControls(${JSONObject.quote(currentRoom)});")
@@ -100,12 +107,12 @@ class MainActivity : AppCompatActivity(), WebAppBridge.BridgeCallback {
             )
         })
 
-        LocalChat.start(this)
         LocalChat.listener = { json -> runJs("onLocalMessage(${JSONObject.quote(json)});") }
         LocalChat.onHistory = {
             val arr = JSONArray(LocalChat.snapshot().map { JSONObject(it) })
             runOnUiThread { runJs("onLocalHistory(${JSONObject.quote(arr.toString())});") }
         }
+        LocalChat.start(this)
         LunaaCallService.uiListener = object : LunaaCallService.UiListener {
             override fun onParticipants(json: String) =
                 runJs("onParticipants(${JSONObject.quote(json)});")
