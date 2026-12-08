@@ -64,7 +64,10 @@
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
     });
-    send.addEventListener('click', submit);
+    send.type = 'button';
+    send.addEventListener('click', function (e) { e.preventDefault(); submit(); });
+    ta.addEventListener('keyup', sync);
+    ta.addEventListener('change', sync);
     box.addEventListener('mousedown', function (e) { if (e.target === box) { e.preventDefault(); ta.focus({ preventScroll: true }); } });
     sync();
     return {
@@ -333,8 +336,11 @@
 // ---- 447 dùng làm công tắc (mặc định nền tối) ----
 window.mountToggle447 = function (slot, initial, onChange) {
   var tpl = document.getElementById('tog447');
-  var node = tpl.content.firstElementChild.cloneNode(true);
-  slot.appendChild(node);
+  var wrap = document.createElement('div');
+  wrap.className = 'ux u447';
+  wrap.appendChild(tpl.content.firstElementChild.cloneNode(true));
+  slot.appendChild(wrap);
+  var node = wrap;
   var b = node.querySelector('.u447-b');
   b.setAttribute('aria-checked', String(!!initial));
   b.addEventListener('click', function () {

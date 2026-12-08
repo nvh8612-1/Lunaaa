@@ -200,3 +200,6 @@ body.fs .tabdock{display:none}
 /* Thanh tab nhỏ hơn */
 .tabdock .u041{zoom:.7;width:calc(100% / .7);height:170px;max-width:none}
 .tab{padding-bottom:110px}
+
+.ai-dock{z-index:6}
+.ai-dock .u452-send{pointer-events:auto;cursor:pointer}
